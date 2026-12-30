@@ -4,7 +4,11 @@ VERSION   := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/
 VULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 PKGS      := ./...
 
-.PHONY: build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses clean
+# The lab: real kernel networking in unprivileged, isolated namespaces.
+lab:
+	scripts/lab.sh $(GO) test -count=1 -v ./internal/lab
+
+.PHONY: lab build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/netra ./cmd/netra
@@ -28,7 +32,7 @@ vuln:
 web web-check e2e fuzz bench release smoke licenses:
 	@echo "target '$@' is not implemented yet" >&2; exit 1
 
-check: fmt-check vet test race
+check: fmt-check vet test race lab
 
 clean:
 	rm -rf bin dist

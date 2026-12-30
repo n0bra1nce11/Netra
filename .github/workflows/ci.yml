@@ -16,10 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [fmt-check, vet, test, race, vuln]
+        target: [fmt-check, vet, test, race, vuln, lab]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod }
+      # Ubuntu blocks unprivileged user namespaces by default; the lab needs one.
+      - if: matrix.target == 'lab'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: make ${{ matrix.target }}
