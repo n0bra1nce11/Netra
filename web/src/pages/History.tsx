@@ -54,7 +54,9 @@ function RunDetails({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function Compare({ runs }: { runs: Run[] }) {
+function Compare() {
+  const all = useApi<Page<Run>>(query('/runs', { limit: 500 }));
+  const runs = all.data?.items ?? [];
   const [before, setBefore] = useState('');
   const [after, setAfter] = useState('');
   const [out, setOut] = useState<Change[]>();
@@ -74,7 +76,7 @@ function Compare({ runs }: { runs: Run[] }) {
         <Button disabled={!before || !after || before === after || swapped || act.busy} onClick={go}>Compare</Button>
       </div>
       {swapped && <p className="px-4 pb-4 text-sm">The earlier run started after the later one. Choose them the other way round.</p>}
-      {act.error && <div className="px-4 pb-4"><Problem text={act.error} /></div>}
+      {(all.error ?? act.error) && <div className="px-4 pb-4"><Problem text={all.error ?? act.error} /></div>}
       {out && (out.length ? <ChangeTable changes={out} /> : <Empty title="No differences">In what both runs looked at, nothing differs.</Empty>)}
     </>
   );
@@ -132,7 +134,7 @@ export function History() {
             )}
           </Listing>
         </Panel>
-        {(runs.data?.items.length ?? 0) > 1 && <Panel title="Compare two runs"><Compare runs={runs.data?.items ?? []} /></Panel>}
+        {(runs.data?.items.length ?? 0) > 1 && <Panel title="Compare two runs"><Compare /></Panel>}
       </div>
       {shown && <RunDetails id={shown} onClose={() => { setShown(undefined); }} />}
       {removing && <Confirm title="Delete this run?" action="Delete" busy={act.busy} error={act.error} onClose={() => { setRemoving(undefined); }}

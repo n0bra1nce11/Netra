@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { query, send } from '../api/client';
-import { useAction, useApi } from '../api/hooks';
+import { useAction, useApi, useNetworks } from '../api/hooks';
 import type { Annotation, Device, Page, Service } from '../api/types';
 import { when } from '../components/format';
 import { Host, Port, ServiceName, State } from '../components/states';
@@ -18,6 +18,10 @@ function Details({ device: d, onClose, onSaved }: { device: Device; onClose: () 
   const services = useApi<Page<Service>>(query('/services', { search: d.address + ':', network: d.network_id, limit: 500 }));
   const history = useApi<{ entries: Annotation[] }>(query('/history', { subject: 'device:' + d.id }));
   const act = useAction();
+  const networks = useNetworks();
+  // The suspicion comes from the hardware address, so that finds the other one.
+  const twins = useApi<Page<Device>>(query('/devices', { search: d.mac || d.address, network: d.network_id, limit: 50 }));
+  const twin = twins.data?.items.find((x) => x.id === d.possibly_device);
   const own = services.data?.items.filter((s) => s.device_id === d.id) ?? [];
   return (
     <Dialog wide title={d.label ? `${d.label}, ${d.address}` : d.address} onClose={onClose} footer={
@@ -30,7 +34,7 @@ function Details({ device: d, onClose, onSaved }: { device: Device; onClose: () 
       <Problem text={act.error} />
       <Facts rows={[
         ['State', <Host state={d.state} />], ['Identity', identity(d)], ['MAC address', d.mac && <span className="mono">{d.mac}{d.randomized_mac ? ' (locally administered, may change)' : ''}</span>],
-        ['Maybe the same as', d.possibly_device && <span className="mono">{d.possibly_device}</span>], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Last checked', when(d.last_checked)], ['Network', <span className="mono">{d.network_id}</span>],
+        ['Maybe the same as', d.possibly_device && (twin ? twin.label || <span className="mono">{twin.address}</span> : 'an earlier device of this network')], ['First seen', when(d.first_seen)], ['Last seen', when(d.last_seen)], ['Last checked', when(d.last_checked)], ['Network', networks.nameOf(d.network_id)],
       ]} />
       <div>
         <h3 className="mb-1">Services</h3>
@@ -47,6 +51,7 @@ export function Devices() {
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const [shown, setShown] = useState<Device>();
+  const networks = useNetworks();
   const list = useApi<Page<Device>>(query('/devices', { search, offset, limit: 50 }));
   return (
     <>
@@ -58,6 +63,7 @@ export function Devices() {
               { head: 'Address', cell: (d) => <span className="mono font-medium">{d.address}</span> },
               { head: 'Label', cell: (d) => <>{d.label || <span className="text-soft">Not named</span>}{d.reviewed && <span className="block text-xs text-soft">Known to you</span>}</> },
               { head: 'State', cell: (d) => d.superseded ? <State look="neutral">Replaced</State> : <Host state={d.state} /> },
+              ...(networks.several ? [{ head: 'Network', cell: (d: Device) => networks.nameOf(d.network_id) }] : []),
               { head: 'MAC address', wide: true, cell: (d) => d.mac ? <span className="mono">{d.mac}</span> : <span className="text-soft">Not known</span> },
               { head: 'Last seen', wide: true, cell: (d) => when(d.last_seen) },
               { head: 'Details', cell: (d) => <Button aria-label={`Details of ${d.address}`} onClick={() => { setShown(d); }}>Details</Button> },

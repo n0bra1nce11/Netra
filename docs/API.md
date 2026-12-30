@@ -29,10 +29,16 @@ most 500), `offset`, `search` and `network`, and return `items`, `total`,
 | 400 | `input` | something in the request is wrong |
 | 401 | `session` | no session |
 | 403 | `denied`, `unconfirmed` | the scope, approval or network does not permit it |
+| 403 | `origin` | the request did not come from the dashboard |
 | 404 | `absent` | there is no such thing |
 | 409 | `conflict` | not in this state, such as a second scanner |
+| 405 | `method` | not possible here |
 | 413 | `size` | the request is too large |
+| 415 | `type` | not the expected kind of body |
+| 421 | `host` | not addressed to 127.0.0.1 and the port |
 | 429 | `busy` | too many jobs |
+| 500 | `internal` | Netra failed; its log says why |
+| 503 | `busy` | too many requests or open dashboards |
 | 507 | `full` | the storage limit is reached |
 
 ## Endpoints
@@ -43,7 +49,9 @@ All are below `/api/v1`.
 |---|---|
 | `POST /session`, `DELETE /session` | begin and end a session |
 | `GET /events` | a stream that says when something changed |
-| `GET /status`, `GET /settings`, `GET /doctor` | the process, its limits, its checks |
+| `GET /status`, `GET /doctor` | the process, its checks |
+| `GET /settings`, `PUT /settings` | limits in use and saved; changes apply after a restart |
+| `GET /networks`, `PUT /networks/{id}` | scanned networks; your name for one |
 | `GET /interfaces`, `GET /profiles` | what can be chosen |
 | `POST /scopes/preview` | the exact plan and its digest; sends no traffic |
 | `POST /scopes/approve` | approves the plan with that digest |

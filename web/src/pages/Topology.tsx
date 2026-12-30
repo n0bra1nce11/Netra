@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { query } from '../api/client';
-import { useApi } from '../api/hooks';
+import { query, send } from '../api/client';
+import { useAction, useApi } from '../api/hooks';
 import type { Device, Endpoint, Page, Service, TopologyNetwork } from '../api/types';
 import { count, when } from '../components/format';
 import { Host, Port, ServiceName } from '../components/states';
-import { Button, Empty, Facts, Heading, Loading, Notice, Panel, Problem } from '../components/ui';
+import { Button, Dialog, Empty, Facts, Heading, Input, Loading, Notice, Panel, Problem } from '../components/ui';
 
 const row = 46;
 const step = 40;
@@ -78,17 +78,33 @@ function Chosen({ device: d }: { device: Device }) {
   );
 }
 
-function Network({ net }: { net: TopologyNetwork }) {
+function Rename({ net, onClose, onSaved }: { net: TopologyNetwork; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(net.name ?? '');
+  const act = useAction();
+  return (
+    <Dialog title={`Name ${net.identity.prefix || net.id}`} onClose={onClose} footer={
+      <><Button onClick={onClose}>Close</Button><Button tone="main" disabled={act.busy} onClick={() => void act.run(async () => { await send('PUT', `/networks/${encodeURIComponent(net.id)}`, { name }); onSaved(); })}>Save</Button></>
+    }>
+      <Input label="Your name for this network" value={name} maxLength={60} onChange={(e) => { setName(e.target.value); }} hint="Many places use the same private addresses. A name tells them apart. Leave it empty to remove it." />
+      <Facts rows={[['Interface', net.identity.interface], ['Gateway', net.identity.gateway], ['Gateway MAC address', net.identity.gateway_mac && <span className="mono">{net.identity.gateway_mac}</span>]]} />
+      <Problem text={act.error} />
+    </Dialog>
+  );
+}
+
+function Network({ net, onSaved }: { net: TopologyNetwork; onSaved: () => void }) {
+  const [naming, setNaming] = useState(false);
   const [shown, setShown] = useState(step);
   const [chosen, setChosen] = useState<string>();
   const present = net.devices.filter((d) => !d.superseded);
   const d = present.find((x) => x.id === chosen);
   return (
-    <Panel title={net.identity.prefix || net.id} note={`${count(net.total_devices, 'device')}, latest scan ${when(net.last_run_at)}, through ${net.identity.interface}`}>
+    <Panel title={net.name ? `${net.name}, ${net.identity.prefix}` : net.identity.prefix || net.id} actions={<Button aria-label={`${net.name ? 'Rename' : 'Name'} ${net.name || net.identity.prefix}`} onClick={() => { setNaming(true); }}>{net.name ? 'Rename' : 'Name'}</Button>} note={`${count(net.total_devices, 'device')}, latest scan ${when(net.last_run_at)}, through ${net.identity.interface}`}>
       {!present.length ? <Empty title="Nothing answered on this network" /> : <Graph net={net} devices={present.slice(0, shown)} chosen={chosen} onChoose={setChosen} />}
       {present.length > shown && <p className="border-t border-line px-4 py-3 text-center"><Button onClick={() => { setShown(shown + step); }}>Show {Math.min(step, present.length - shown)} more of {present.length}</Button></p>}
       {net.total_devices > net.devices.length && <p className="border-t border-line px-4 py-2 text-sm text-soft">The first {net.devices.length} of {net.total_devices} devices are included. The device list has all of them.</p>}
       {d && <Chosen key={d.id} device={d} />}
+      {naming && <Rename net={net} onClose={() => { setNaming(false); }} onSaved={() => { setNaming(false); onSaved(); }} />}
     </Panel>
   );
 }
@@ -101,7 +117,7 @@ export function Topology() {
       <div className="space-y-5">
         <Notice>This is a logical view. It does not show cables, switches or access points, because a scan cannot see them. A dashed line means that the device did not answer the latest scan, or that the scan did not try it.</Notice>
         <Problem text={list.error} />
-        {!list.data ? !list.error && <Loading /> : !list.data.networks.length ? <Panel><Empty title="No networks yet">A network appears here after its first scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty></Panel> : list.data.networks.map((n) => <Network key={n.id} net={n} />)}
+        {!list.data ? !list.error && <Loading /> : !list.data.networks.length ? <Panel><Empty title="No networks yet">A network appears here after its first scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty></Panel> : list.data.networks.map((n) => <Network key={n.id} net={n} onSaved={list.reload} />)}
       </div>
     </>
   );

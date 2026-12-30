@@ -108,8 +108,9 @@ export function Applications() {
   // Without every application at hand, a missing link proves nothing.
   const complete = everyApp.data !== undefined && everyApp.data.total <= everyApp.data.items.length;
   const links = linksOf(everyApp.data?.items ?? []);
-  const known = new Map(ends.data?.items.map((e) => [e.id, e]));
-  const reload = () => { apps.reload(); everyApp.reload(); ends.reload(); hints.reload(); };
+  const everyEnd = useApi<Page<Endpoint>>(query('/endpoints', { limit: 500 }));
+  const known = new Map(everyEnd.data?.items.map((e) => [e.id, e]));
+  const reload = () => { apps.reload(); everyApp.reload(); ends.reload(); everyEnd.reload(); hints.reload(); };
   const sorted = [...(apps.data?.items ?? [])].sort((a, b) => Number(b.bookmarked) - Number(a.bookmarked));
   return (
     <>

@@ -8,7 +8,7 @@ PKGS      := ./...
 lab:
 	scripts/lab.sh $(GO) test -count=1 -v ./internal/lab
 
-.PHONY: lab build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses licenses-check clean
+.PHONY: lab build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln secrets licenses licenses-check clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/netra ./cmd/netra
@@ -24,6 +24,10 @@ vet:
 
 fmt-check:
 	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "run gofmt -w"; exit 1; }
+
+# Credentials in the files or anywhere in the history.
+secrets:
+	$(GO) run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner --redact .
 
 vuln:
 	$(GO) run $(VULNCHECK) $(PKGS)

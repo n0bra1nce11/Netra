@@ -112,7 +112,7 @@ func (r *rig) approve(targets []string, ports ...uint16) model.Approval {
 	if c := r.do("POST", "/api/v1/scopes/preview", in, &p); c != 200 {
 		r.t.Fatalf("preview: %d", c)
 	}
-	in["digest"], in["acknowledgement"] = p.Digest, model.Acknowledgement{Authorized: true, ValidFor: time.Hour}
+	in["digest"], in["acknowledgement"] = p.Digest, model.Acknowledgement{Authorized: true, ValidFor: 2 * time.Hour}
 	var a model.Approval
 	if c := r.do("POST", "/api/v1/scopes/approve", in, &a); c != 201 {
 		r.t.Fatalf("approve: %d", c)
@@ -541,5 +541,42 @@ func TestRoutesAreDocumented(t *testing.T) {
 	}
 	for x := range doc {
 		t.Errorf("docs/API.md has %s, which does not exist", x)
+	}
+}
+
+func TestSettingsAndNetworksThroughAPI(t *testing.T) {
+	r := newRig(t)
+	var s struct {
+		Restart bool
+		Saved   []config.Setting
+	}
+	if r.do("GET", "/api/v1/settings", nil, &s); s.Restart && len(s.Saved) == 0 {
+		t.Fatalf("%+v", s)
+	}
+	if c := r.do("PUT", "/api/v1/settings", map[string]string{"attempts_per_second": "9999"}, nil); c != 400 {
+		t.Errorf("beyond the ceiling: %d", c)
+	}
+	if c := r.do("PUT", "/api/v1/settings", map[string]string{"attempts_per_second": "7"}, nil); c != 204 {
+		t.Errorf("%d", c)
+	}
+	if r.do("GET", "/api/v1/settings", nil, &s); !s.Restart || s.Saved[3].Value != "7" {
+		t.Errorf("%+v", s)
+	}
+	if r.app.Config.Budget.AttemptsPerSecond == 7 {
+		t.Error("the running limiter must not be said to have changed")
+	}
+	run, err := r.app.RunScan(t.Context(), r.approve([]string{"10.77.0.5"}, 80).ID, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := r.do("PUT", "/api/v1/networks/"+run.NetworkID, map[string]string{"name": "Lab"}, nil); c != 204 {
+		t.Errorf("%d", c)
+	}
+	if c := r.do("PUT", "/api/v1/networks/none", map[string]string{"name": "X"}, nil); c != 404 {
+		t.Errorf("%d", c)
+	}
+	var n struct{ Networks []app.Network }
+	if r.do("GET", "/api/v1/topology", nil, &n); n.Networks[0].Name != "Lab" {
+		t.Errorf("%+v", n)
 	}
 }

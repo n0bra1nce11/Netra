@@ -101,5 +101,8 @@ put "$picture" "$icon" 644
 put "$from" "$program" 755
 put "$work.new" "$entry" 644
 
+if [ -n "$old" ] && "$program" status 2>/dev/null | grep -q 'is running'; then
+	echo "Netra still runs the earlier version. To use the new one: $program stop"
+fi
 echo "Netra is installed for this user. Start it from the menu, or with: $program open"
 echo "Nothing runs until you do. Remove it with: $0 --uninstall"

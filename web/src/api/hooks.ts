@@ -1,3 +1,4 @@
+import type { Network } from './types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { ApiError, get } from './client';
 import { Live } from '../app/live';
@@ -12,6 +13,20 @@ export function useNow() {
     return () => { clearInterval(t); };
   }, []);
   return now;
+}
+
+/** What to call a network: the user's name for it, else its addresses. The
+ * list says whether there is more than one to tell apart. */
+export function useNetworks() {
+  const { data } = useApi<{ networks: Network[] }>('/networks');
+  const all = new Map(data?.networks.map((n) => [n.id, n]));
+  return {
+    several: all.size > 1,
+    nameOf: (id: string) => {
+      const n = all.get(id);
+      return n ? n.name || `${n.identity.prefix} on ${n.identity.interface}` : id.slice(0, 8);
+    },
+  };
 }
 
 interface Got<T> {

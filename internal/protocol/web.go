@@ -147,7 +147,7 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 		order = []attempt{p.secure, p.plain}
 	}
 	var fallback *model.Observation
-	var local error
+	var local, refused error
 	for _, try := range order {
 		o, err := try(ctx, a, target, hostname)
 		if errors.Is(err, policy.ErrDenied) {
@@ -158,6 +158,9 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 		}
 		if transport.Classify(err) == model.PortError && errors.Is(err, errConnect) {
 			local = err // this computer failed, not the target
+		}
+		if alert := new(net.OpError); errors.As(err, &alert) && alert.Op == "remote error" { // how crypto/tls reports an alert
+			refused = err
 		}
 		if err != nil || o == nil {
 			continue
@@ -171,6 +174,12 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 			continue
 		}
 		return []model.Observation{*o}, nil
+	}
+	if fallback != nil && fallback.Kind == model.KindWeb && refused != nil {
+		// It understood the handshake and declined, so the 400 was its answer to
+		// a request without encryption, not a page.
+		o := NewObservation(a, model.KindService, target.Addr(), target.Port(), model.MethodTLS, model.ConfidenceObserved)
+		fallback = &o
 	}
 	if fallback != nil {
 		return []model.Observation{*fallback}, nil

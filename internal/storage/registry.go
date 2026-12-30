@@ -237,3 +237,45 @@ func (s *Store) Annotations(ctx context.Context, subject string) ([]model.Annota
 	}
 	return out, rows.Err()
 }
+
+// NameNetwork sets what the user calls a network that was scanned. An empty
+// name removes it.
+func (s *Store) NameNetwork(ctx context.Context, id, name string, at time.Time) error {
+	if err := s.room(ctx, 4096); err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT 1 FROM runs WHERE network_id = ?1 AND source = 'native' LIMIT 1)", id).Scan(&n); err != nil {
+			return err
+		} else if n == 0 || id == "" {
+			return ErrNotFound
+		}
+		q := "INSERT INTO networks(id, name) VALUES(?1, ?2) ON CONFLICT(id) DO UPDATE SET name = excluded.name"
+		if name == "" {
+			q = "DELETE FROM networks WHERE id = ?1 AND ?2 = ''"
+		}
+		if _, err := tx.ExecContext(ctx, q, id, name); err != nil {
+			return err
+		}
+		return note(ctx, tx, at, "network:"+id, "name", fmt.Sprintf("name %q", name))
+	})
+}
+
+// NetworkNames returns the names the user gave, by network ID.
+func (s *Store) NetworkNames(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, name FROM networks")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
+}

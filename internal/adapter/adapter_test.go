@@ -229,3 +229,18 @@ func TestImportSummarisedPortsAndMissingTime(t *testing.T) {
 		t.Error("accepted more ports than there are")
 	}
 }
+
+func TestImportedTimesAndEncryption(t *testing.T) {
+	doc := func(start, end, service string) string {
+		return `<?xml version="1.0"?><nmaprun start="` + start + `"><host endtime="1790000009"><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/><ports><port protocol="tcp" portid="443"><state state="open"/>` + service + `</port></ports></host><runstats><finished time="` + end + `" exit="success"/></runstats></nmaprun>`
+	}
+	_, obs, err := imp(doc("1790000000", "1790000010", `<service name="http" tunnel="ssl" method="probed"/>`))
+	if err != nil || len(obs) == 0 || obs[0].Service == nil || obs[0].Service.Name != "https" {
+		t.Errorf("%v %+v", err, obs)
+	}
+	for _, x := range [][2]string{{"1", "1790000010"}, {"1790000000", "253402300799"}} {
+		if _, _, err := imp(doc(x[0], x[1], "")); err == nil || !strings.Contains(err.Error(), "plausible") {
+			t.Errorf("%v: %v", x, err)
+		}
+	}
+}

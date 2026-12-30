@@ -81,6 +81,11 @@ func Import(ctx context.Context, r io.Reader, lim ImportLimits) (model.Run, []mo
 	run := model.Run{SchemaVersion: model.SchemaVersion, ID: id(), Source: model.SourceImport, State: model.JobCompleted,
 		StartedAt: doc.start, FinishedAt: doc.end, Profile: "nmap import",
 		Coverage: model.Coverage{Vantage: "import of an Nmap file; original vantage unknown", ScopeDigest: digest, Methods: []model.Method{model.MethodImport}}}
+	for _, at := range []time.Time{run.StartedAt, run.FinishedAt} {
+		if !at.IsZero() && (at.After(now.Add(24*time.Hour)) || at.Year() < 1995) {
+			return model.Run{}, nil, errors.New("the import has no plausible time")
+		}
+	}
 	if run.FinishedAt.Before(run.StartedAt) {
 		run.FinishedAt = run.StartedAt
 	}

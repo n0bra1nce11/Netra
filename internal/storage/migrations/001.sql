@@ -46,3 +46,5 @@ CREATE TABLE schedule_events (
 ) STRICT;
 CREATE INDEX schedule_events_schedule ON schedule_events(schedule_id, seq);
 CREATE TABLE baselines (network_id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id)) STRICT;
+-- What the user calls a network.
+CREATE TABLE networks (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT;

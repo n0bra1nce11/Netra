@@ -11,6 +11,7 @@ import (
 
 	"github.com/n0bra1nce11/Netra/internal/app"
 	"github.com/n0bra1nce11/Netra/internal/auth"
+	"github.com/n0bra1nce11/Netra/internal/config"
 	"github.com/n0bra1nce11/Netra/internal/model"
 	"github.com/n0bra1nce11/Netra/internal/report"
 	"github.com/n0bra1nce11/Netra/internal/version"
@@ -73,6 +74,10 @@ type settings struct {
 	Budget        model.Budget  `json:"budget"`
 	MinInterval   time.Duration `json:"min_interval_ns"`
 	Adapter       any           `json:"adapter"`
+	// Saved is what the file holds; Restart says that it differs from what is
+	// in use.
+	Saved   []config.Setting `json:"saved"`
+	Restart bool             `json:"restart"`
 }
 
 func (s *Server) table() []route {
@@ -115,7 +120,29 @@ func (s *Server) table() []route {
 
 		get("status", func(r *http.Request) (any, error) { return a.Status(r.Context()) }),
 		get("settings", func(*http.Request) (any, error) {
-			return settings{model.SchemaVersion, version.Get(), a.Dir, int(netip.MustParseAddrPort(s.opts.Addr).Port()), a.Config.Budget, a.Config.MinInterval, a.Adapter()}, nil
+			saved, err := a.SavedSettings()
+			return settings{model.SchemaVersion, version.Get(), a.Dir, int(netip.MustParseAddrPort(s.opts.Addr).Port()), a.Config.Budget, a.Config.MinInterval, a.Adapter(), saved.Settings(), saved != a.Config}, err
+		}),
+		act("PUT /api/v1/settings", func(r *http.Request) error {
+			var x map[string]string
+			if err := decode(r, &x); err != nil {
+				return err
+			}
+			_, err := a.SaveSettings(x)
+			return err
+		}),
+		get("networks", func(r *http.Request) (any, error) {
+			v, err := a.Networks(r.Context())
+			return list("networks", v, err)
+		}),
+		act("PUT /api/v1/networks/{id}", func(r *http.Request) error {
+			var x struct {
+				Name string `json:"name"`
+			}
+			if err := decode(r, &x); err != nil {
+				return err
+			}
+			return a.NameNetwork(r.Context(), id(r), x.Name)
 		}),
 		get("doctor", func(r *http.Request) (any, error) { return list("checks", a.Doctor(r.Context()), nil) }),
 		get("interfaces", func(r *http.Request) (any, error) {

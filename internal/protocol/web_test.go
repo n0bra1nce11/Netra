@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net"
 	"net/http"
@@ -519,5 +520,50 @@ func TestCertificateNamesAreBounded(t *testing.T) {
 	c, _ := certificate(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}, "n0.test", time.Now())
 	if len(c.Names) != model.MaxCertNames {
 		t.Errorf("%d names kept", len(c.Names))
+	}
+}
+
+// A server that speaks TLS but refuses this client must not be recorded as an
+// unencrypted page because of its answer to the plain request.
+func TestRefusedHandshakeIsNotPlainHTTP(t *testing.T) {
+	for _, port := range []uint16{443, 8080} {
+		n, p, a := lab(t, port)
+		target := netip.AddrPortFrom(netip.MustParseAddr("10.77.0.5"), port)
+		s := httptest.NewUnstartedServer(http.NotFoundHandler())
+		s.Config.ErrorLog = log.New(io.Discard, "", 0)
+		s.TLS = &tls.Config{GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) { return nil, errors.New("no such name") }}
+		s.StartTLS()
+		t.Cleanup(s.Close)
+		n.Serve(target.String(), s.Listener.Addr().String())
+		obs, err := p.WebProbe(t.Context(), a, target, "")
+		if err != nil || len(obs) != 1 || obs[0].Kind != model.KindService || obs[0].Evidence.Method != model.MethodTLS {
+			t.Errorf("port %d: %v %+v", port, err, obs)
+		}
+	}
+	// A web server that really answers 400 is still one.
+	n, p, a := lab(t, 8080)
+	serve(t, n, "10.77.0.5:8080", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(400) })
+	if o := probe(t, p, a, "10.77.0.5:8080", ""); o.Web == nil || o.Web.Status != 400 {
+		t.Errorf("%+v", o)
+	}
+}
+
+func TestSelfSignedWithoutAuthority(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "box"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature}
+	der, err := x509.CreateCertificate(rand.Reader, x, x, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := certificate(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}, "box", time.Now())
+	if !c.SelfSigned || c.ValidationDetail != "self-signed" {
+		t.Errorf("%+v", c)
 	}
 }

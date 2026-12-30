@@ -1,8 +1,11 @@
 package archtest
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +76,39 @@ func TestCheckDetectsViolations(t *testing.T) {
 				t.Errorf("got %d violations %v, want %d", len(got), got, c.want)
 			}
 		})
+	}
+}
+
+// The documents may only name tests that exist.
+func TestNamedTestsExist(t *testing.T) {
+	have := map[string]bool{}
+	err := filepath.WalkDir("..", func(p string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		for _, m := range regexp.MustCompile(`(?m)^func ((?:Test|Fuzz)\w+)\(`).FindAllStringSubmatch(string(b), -1) {
+			have[m[1]] = true
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs, _ := filepath.Glob("../../docs/*.md")
+	n := 0
+	for _, d := range docs {
+		b, err := os.ReadFile(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range regexp.MustCompile("`((?:Test|Fuzz)[A-Z0-9]\\w*)`").FindAllStringSubmatch(string(b), -1) {
+			if n++; !have[name[1]] {
+				t.Errorf("%s names %s, which does not exist", filepath.Base(d), name[1])
+			}
+		}
+	}
+	if n < 50 {
+		t.Errorf("only %d names found", n)
 	}
 }

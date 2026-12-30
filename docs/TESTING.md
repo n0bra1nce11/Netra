@@ -22,5 +22,6 @@ that cannot reach any real network.
 | `make fuzz FUZZTIME=15m` | feeds every parser of untrusted input with generated data for that long |
 | `make bench` | measures the program on synthetic data; see [BENCHMARKS](BENCHMARKS.md) |
 | `make licenses-check` | the notices list exactly what is in the program |
+| `make secrets` | searches files and history for credentials |
 | `make release` | builds the archive twice from the commit and compares both |
 | `make smoke` | installs and uses that archive in the lab as a new user would |

@@ -57,7 +57,7 @@ func (l *lab) approve(t *testing.T, targets []string, ports ...uint16) model.App
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: time.Hour})
+	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: 2 * time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

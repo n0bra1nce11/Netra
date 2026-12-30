@@ -278,7 +278,7 @@ const everything = {
   ...scans, ...registry,
   'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) }, 'GET /runs': { body: page([run]) }, 'GET /changes': { body: page([change]) }, 'GET /findings': { body: page([finding]) },
   'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /doctor': { body: { checks: [{ name: 'storage', ok: true, detail: 'fine' }] } },
-  'GET /settings': { body: { version: { version: '1.0.0', commit: 'abc', go: 'go1', platform: 'linux/amd64' }, state_dir: '/x', port: 9878, budget: plan.budget, min_interval_ns: 9e11, adapter: { tool: 'nmap', installed: false, reason: 'import only' } } },
+  'GET /settings': { body: { version: { version: '1.0.0', commit: 'abc', go: 'go1', platform: 'linux/amd64' }, state_dir: '/x', port: 9878, budget: plan.budget, min_interval_ns: 9e11, adapter: { tool: 'nmap', installed: false, reason: 'import only' }, restart: true, saved: [{ name: 'attempts_per_second', value: '20', default: '20' }, { name: 'run_timeout', value: '10m', default: '10m' }] } },
   'GET /topology': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [service], endpoints: [endpoint], total_devices: 1 }] } },
 };
 
@@ -304,4 +304,50 @@ test.each(['overview', 'scans', 'devices', 'services', 'applications', 'topology
   expect(document.title).toContain('Netra');
   const r = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } }); // checked in a real browser
   expect(r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.html).join(' '))).toEqual([]);
+});
+
+test('settings are changed only within what the server accepts', async () => {
+  let ok = false;
+  const calls = fakeServer({ ...everything, 'PUT /settings': () => (ok ? { status: 204 } : { status: 400, body: { code: 'input', error: 'attempts_per_second must be from 1 to 50' } }) });
+  open('/settings');
+  expect(await screen.findByText(/The saved settings differ/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Change' }));
+  const d = await screen.findByRole('dialog');
+  const field = within(d).getByLabelText('Attempts per second');
+  await userEvent.clear(field);
+  await userEvent.type(field, '500');
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('from 1 to 50');
+  ok = true;
+  await userEvent.clear(field);
+  await userEvent.type(field, '5');
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(sent(calls, 'PUT', '/settings').at(-1)?.body).toEqual({ attempts_per_second: '5' }); // only what changed
+});
+
+test('a network gets a name, and lists use it when there are several', async () => {
+  const one = { id: 'n', identity: plan.network, last_run_at: run.started_at, name: 'Head office' };
+  const calls = fakeServer({ ...everything, 'GET /networks': { body: { networks: [one, { ...one, id: 'm', name: '' }] } }, 'PUT /networks/n': { status: 204 } });
+  open('/topology');
+  await userEvent.click(await screen.findByRole('button', { name: 'Name 10.0.0.0/24' }));
+  await userEvent.type(screen.getByLabelText('Your name for this network'), 'Head office');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(sent(calls, 'PUT', '/networks/n')[0]?.body).toEqual({ name: 'Head office' }));
+  location.hash = '/devices';
+  expect(await screen.findByRole('cell', { name: 'Head office' })).toBeTruthy();
+});
+
+test('a schedule that could never run is not offered', async () => {
+  const soon = { ...approval, expires_at: new Date(Date.now() + 8 * 36e5).toISOString() };
+  fakeServer({ 'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /approvals': { body: { approvals: [soon] } } });
+  open('/monitoring');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a schedule' }));
+  await userEvent.type(screen.getByLabelText('Name'), 'Daily');
+  await userEvent.selectOptions(screen.getByLabelText('Approval'), 'ap1');
+  const enable = screen.getByRole('button', { name: 'Enable' });
+  expect(enable).toHaveProperty('disabled', false);
+  await userEvent.selectOptions(screen.getByLabelText('Repeat every'), '1440');
+  expect(enable).toHaveProperty('disabled', true);
+  expect(screen.getByRole('alert').textContent).toContain('ends before the first scan');
 });

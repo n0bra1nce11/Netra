@@ -52,7 +52,7 @@ func TestNetworkFilter(t *testing.T) {
 	r.json(&d, "device", "list")
 	for _, k := range []string{"findings", "device list", "service list", "endpoint list", "changes", "run list"} {
 		var p struct{ Total int }
-		if r.json(&p, append(strings.Fields(k), "--network", "no-such-network")...); p.Total != 0 {
+		if code, out, _ := r.run(append(strings.Fields(k), "--network", "no-such-network")...); code == ExitOK || out != "" {
 			t.Errorf("%s shows another network", k)
 		}
 		if r.json(&p, append(strings.Fields(k), "--network", d.Items[0].NetworkID[:8])...); p.Total == 0 {

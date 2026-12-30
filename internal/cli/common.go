@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -140,7 +141,7 @@ func queryFlags(c *cobra.Command, networks bool) func() model.Query {
 	f := c.Flags()
 	f.StringVar(&q.Search, "search", "", "show only entries containing this text")
 	if networks {
-		f.StringVar(&q.NetworkID, "network", "", "show only entries of this network; the beginning of its ID is enough")
+		f.StringVar(&q.NetworkID, "network", "", "show only entries of this network: its name, or the beginning of its ID")
 	}
 	f.IntVar(&q.Limit, "limit", model.DefaultPage, "entries per page, at most 500")
 	f.IntVar(&q.Offset, "offset", 0, "entries to skip")
@@ -153,14 +154,26 @@ func listCmd[T any](use, short, head string, get func(*app.App, context.Context,
 	q := queryFlags(c, strings.Contains(head, "NETWORK"))
 	c.RunE = func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			p, err := get(a, ctx, q())
+			ask := q()
+			if ask.NetworkID != "" {
+				id, err := a.NetworkID(ctx, ask.NetworkID)
+				if err != nil {
+					return err
+				}
+				ask.NetworkID = id
+			}
+			p, err := get(a, ctx, ask)
+			if err != nil {
+				return err
+			}
+			named, err := networkCells(ctx, a, head)
 			if err != nil {
 				return err
 			}
 			return emit(c, p, func(w io.Writer) {
 				rows := make([][]string, 0, len(p.Items))
 				for _, x := range p.Items {
-					rows = append(rows, row(x))
+					rows = append(rows, named(row(x)))
 				}
 				table(w, head, rows)
 				more(w, p)
@@ -168,6 +181,29 @@ func listCmd[T any](use, short, head string, get func(*app.App, context.Context,
 		})
 	}
 	return c
+}
+
+// networkCells returns a function that puts the user's name for a network in
+// place of the short ID in the column NETWORK.
+func networkCells(ctx context.Context, a *app.App, head string) (func([]string) []string, error) {
+	col := slices.Index(strings.Split(head, "|"), "NETWORK")
+	if col < 0 {
+		return func(r []string) []string { return r }, nil
+	}
+	all, err := a.Store.NetworkNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for id, n := range all {
+		names[short(id)] = n
+	}
+	return func(r []string) []string {
+		if n := names[r[col]]; n != "" {
+			r[col] = n
+		}
+		return r
+	}, nil
 }
 
 // showCmd builds a command that prints one record and what the user recorded

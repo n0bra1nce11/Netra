@@ -109,7 +109,7 @@ func printRun(w io.Writer, r model.Run) {
 		if r.ComparedWith != "" {
 			fmt.Fprintf(w, "Changes are relative to run %s\n", r.ComparedWith)
 		} else {
-			fmt.Fprintln(w, "There was no earlier run to compare with, so no changes were looked for")
+			fmt.Fprintln(w, "No changes were looked for: there is no earlier run with the same scope name and profile that asked the same")
 		}
 	}
 	hosts := map[model.HostState]int{}
@@ -195,11 +195,18 @@ func runCmd() *cobra.Command {
 	return group("run", "Show past runs", list, show, del)
 }
 
-func changeRow(x model.Change) []string {
-	where := x.Address
-	if x.Port != 0 {
-		where = fmt.Sprintf("%s:%d", x.Address, x.Port)
+func place(addr string, port uint16, host string) string {
+	if port != 0 {
+		addr = fmt.Sprintf("%s:%d", addr, port)
 	}
+	if host != "" {
+		addr += " (" + host + ")"
+	}
+	return addr
+}
+
+func changeRow(x model.Change) []string {
+	where := place(x.Address, x.Port, x.Hostname)
 	seen := ""
 	if x.Acknowledged {
 		seen = "yes"
@@ -226,10 +233,7 @@ func historyCmds() []*cobra.Command {
 		})
 	}}
 	findings := listCmd("findings", "List observations that deserve a look", "ID|NETWORK|LEVEL|FINDING|WHERE|EVIDENCE|CONFIDENCE|OBSERVED|SEEN", (*app.App).Findings, func(f model.Finding) []string {
-		where := f.Address
-		if f.Port != 0 {
-			where = fmt.Sprintf("%s:%d", f.Address, f.Port)
-		}
+		where := place(f.Address, f.Port, f.Hostname)
 		observed := when(f.ObservedAt)
 		if f.Stale {
 			observed += " (no longer)"

@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -97,134 +95,6 @@ func scrub(r *model.Report) {
 		a := &r.Applications[i]
 		text(&a.Name, &a.Description, &a.Owner, &a.Team)
 	}
-}
-
-var (
-	ipv4 = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
-	mac  = regexp.MustCompile(`(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b`)
-)
-
-// Minimize returns a copy that reveals no more than d allows. Hosts keep
-// distinct made-up names, so the report stays readable.
-func Minimize(in model.Report, d Disclosure) model.Report {
-	r, err := clone(in)
-	if err != nil {
-		return model.Report{SchemaVersion: in.SchemaVersion, GeneratedAt: in.GeneratedAt, Minimized: true, Limitations: []string{"The report could not be prepared."}}
-	}
-	r.Minimized = !d.Addresses || !d.Names
-	if !d.Names {
-		r.Applications = nil
-		for i := range r.Runs {
-			r.Runs[i].ScopeName = ""
-		}
-		for i := range r.Observations {
-			if w := r.Observations[i].Web; w != nil {
-				w.Title = ""
-				if w.Certificate != nil {
-					w.Certificate.Issuer = ""
-				}
-			}
-		}
-		for i := range r.Changes {
-			if r.Changes[i].Subject == "web" { // these quote page titles
-				r.Changes[i].Before, r.Changes[i].After = "", ""
-			}
-		}
-	}
-	if d.Addresses {
-		return r
-	}
-
-	alias := map[string]string{}
-	var known []string
-	count := map[string]int{}
-	// Identifiers are digests of addresses among other things, and there are
-	// few enough private addresses to try them all. References stay intact.
-	number := func(kind, id string) {
-		if id = strings.ToLower(id); id != "" && alias[id] == "" {
-			count[kind]++
-			alias[id] = kind + "-" + strconv.Itoa(count[kind])
-		}
-	}
-	learn := func(kind, s string) {
-		s = strings.ToLower(s)
-		if s == "" || alias[s] != "" {
-			return
-		}
-		count[kind]++
-		alias[s] = kind + "-" + strconv.Itoa(count[kind])
-		known = append(known, regexp.QuoteMeta(s))
-	}
-	for i := range r.Runs {
-		x := &r.Runs[i]
-		learn("network", x.NetworkID)
-		learn("interface", x.Network.Interface)
-		learn("interface", x.Coverage.Interface)
-		x.Network, x.Coverage.Hostnames = model.NetworkIdentity{}, nil
-		x.ApprovalID, x.Coverage.ScopeDigest, x.Coverage.Vantage = "", "", ""
-		for _, t := range x.Coverage.Targets {
-			learn("host", t.Address)
-		}
-	}
-	for i := range r.Observations {
-		o := &r.Observations[i]
-		learn("host", o.Address)
-		learn("name", o.Hostname)
-		o.Evidence.Vantage, o.Evidence.ScopeDigest = "", ""
-		if o.Web != nil {
-			o.Web.RedirectTo = ""
-			if c := o.Web.Certificate; c != nil {
-				for _, n := range c.Names {
-					learn("name", n)
-				}
-				c.Names, c.Subject, c.Issuer, c.Fingerprint = nil, "", "", "" // the issuer may be the host itself
-			}
-		}
-	}
-	for _, f := range r.Findings {
-		learn("host", f.Address)
-		learn("name", f.Hostname)
-	}
-	for _, c := range r.Changes {
-		learn("host", c.Address)
-		learn("name", c.Hostname)
-	}
-	for _, o := range r.Observations {
-		number("observation", o.ID)
-	}
-	for _, c := range r.Changes {
-		number("change", c.ID)
-	}
-	for _, f := range r.Findings {
-		number("finding", f.ID)
-		number("device", f.DeviceID)
-		learn("network", f.NetworkID)
-	}
-	for _, a := range r.Applications {
-		for _, l := range a.Links {
-			number("endpoint", l.EndpointID)
-		}
-	}
-	// Longer names first, so that one is not replaced as a part of another.
-	slices.SortFunc(known, func(a, b string) int { return len(b) - len(a) })
-	var names *regexp.Regexp
-	if len(known) > 0 {
-		names = regexp.MustCompile(`(?i)(^|[^\w.-])(` + strings.Join(known, "|") + `)`)
-	}
-	walk(reflect.ValueOf(&r).Elem(), func(s string) string {
-		if a := alias[strings.ToLower(s)]; a != "" {
-			return a
-		}
-		if names != nil {
-			s = names.ReplaceAllStringFunc(s, func(m string) string {
-				p := names.FindStringSubmatch(m)
-				return p[1] + alias[strings.ToLower(p[2])]
-			})
-		}
-		s = mac.ReplaceAllString(s, "[hardware address]")
-		return ipv4.ReplaceAllString(s, "[address]")
-	})
-	return r
 }
 
 // walk applies f to every string a value holds.
@@ -341,7 +211,7 @@ func writeCSV(ctx context.Context, w io.Writer, r model.Report) error {
 		row("run", x.ID, "", ports(cov.Ports), "", "", string(x.State), x.ScopeName,
 			fmt.Sprintf("%s, profile %s, %d of %d planned attempts, started %s", x.Source, x.Profile, cov.Attempted, cov.Planned, stamp(x.StartedAt)), "", fmt.Sprint(cov.Methods), stamp(x.FinishedAt), cov.Reason)
 		for _, t := range cov.Targets {
-			row("coverage", x.ID, t.Address, "", "", "", string(t.Host), "", fmt.Sprintf("open: %s; refused: %s; no answer: %s; untested: %s", ports(t.Open), ports(t.Closed), ports(t.NoResponse), ports(t.Untested)), "", "", "", "")
+			row("coverage", x.ID, t.Address, "", "", "", string(t.Host), "", fmt.Sprintf("open: %s; refused: %s; no answer: %s; failed here: %s; untested: %s", ports(t.Open), ports(t.Closed), ports(t.NoResponse), ports(t.Errors), ports(t.Untested)), "", "", "", "")
 		}
 	}
 	for _, f := range r.Observations {

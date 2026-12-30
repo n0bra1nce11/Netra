@@ -60,6 +60,8 @@ where both asked the same question.
 | No DNS queries; host names are given as name=address | an answer from DNS must not choose a target |
 | Nmap results are imported, Nmap is not run | it cannot be held to the check before each connection; see [ADAPTERS](ADAPTERS.md) |
 | A network is known by interface, prefix, gateway and the gateway's hardware address | the same private addresses exist in many places |
-| Reports hide addresses and names by default | reports get shared |
+| Reports hide addresses and names by default, and then keep only text known to be harmless | reports get shared, and services say all kinds of things about themselves |
+| An application's environment is part of each link, not a record of its own | one application often runs in several environments; a list of environments would add nothing |
+| Settings apply after a restart | one shared limiter holds for the whole life of the process |
 | The launch link reaches the browser in a private file | other users can read command lines |
 | Records are JSON documents in SQLite tables | few queries, simple migrations |

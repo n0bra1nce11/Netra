@@ -49,7 +49,7 @@ No root, no services, nothing at login. To build it yourself, see
 | [Architecture](docs/ARCHITECTURE.md) | how it is built, and why |
 | [Security review](docs/SECURITY_REVIEW.md), [threat verification](docs/THREAT_MODEL_VERIFICATION.md) | what was examined and found |
 | [Benchmarks](docs/BENCHMARKS.md) | measured performance |
-| [External scanners](docs/ADAPTERS.md), [local API](docs/API.md), [testing](docs/TESTING.md), [roadmap](docs/ROADMAP.md) | |
+| [External scanners](docs/ADAPTERS.md), [local API](docs/API.md), [testing](docs/TESTING.md), [purpose](docs/PRODUCT.md), [roadmap](docs/ROADMAP.md) | |
 
 ## Licence
 

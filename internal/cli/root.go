@@ -83,7 +83,7 @@ func newRoot() *cobra.Command {
 	root.PersistentFlags().String("state-dir", "", "directory for Netra's data (default $NETRA_STATE_DIR, or ~/.local/state/netra)")
 	root.PersistentFlags().Bool("json", false, "print JSON on standard output")
 	root.AddCommand(versionCmd(), interfacesCmd(), scopeCmd(), profileCmd(), scanCmd(), jobCmd(), runCmd(), deviceCmd(), serviceCmd(), endpointCmd(), appCmd(),
-		scheduleCmd(), storageCmd(), doctorCmd(), adapterCmd(), statusCmd(), serveCmd(), openCmd(), stopCmd(), monitorCmd(), reportCmd())
+		scheduleCmd(), networkCmd(), settingsCmd(), storageCmd(), doctorCmd(), adapterCmd(), statusCmd(), serveCmd(), openCmd(), stopCmd(), monitorCmd(), reportCmd())
 	root.AddCommand(historyCmds()...)
 	return root
 }

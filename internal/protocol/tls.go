@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -75,7 +76,7 @@ func certificate(s tls.ConnectionState, name string, now time.Time) (*model.Cert
 	c := &model.Certificate{
 		Subject: clean(leaf.Subject.CommonName), Issuer: clean(leaf.Issuer.CommonName),
 		NotBefore: recordable(leaf.NotBefore), NotAfter: recordable(leaf.NotAfter),
-		SelfSigned:  leaf.CheckSignatureFrom(leaf) == nil,
+		SelfSigned:  bytes.Equal(leaf.RawIssuer, leaf.RawSubject) && leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) == nil,
 		Expired:     now.After(leaf.NotAfter) || now.Before(leaf.NotBefore),
 		NameMatches: leaf.VerifyHostname(name) == nil,
 		Fingerprint: hex.EncodeToString(sum[:]),

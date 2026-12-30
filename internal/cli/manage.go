@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -35,6 +36,24 @@ func saveSchedule(c *cobra.Command, s model.Schedule, approval string) (out mode
 	return out, err
 }
 
+// printSchedules shows schedules with the end of the approval each depends on.
+func printSchedules(c *cobra.Command, w io.Writer, all ...model.Schedule) {
+	until := map[string]time.Time{}
+	_ = withApp(c, func(ctx context.Context, a *app.App) error { // without it the column stays empty
+		for _, s := range all {
+			if ap, err := a.Store.Approval(ctx, s.ApprovalID); err == nil {
+				until[s.ID] = ap.ExpiresAt
+			}
+		}
+		return nil
+	})
+	var rows [][]string
+	for _, s := range all {
+		rows = append(rows, append(scheduleRow(s), when(until[s.ID])))
+	}
+	table(w, scheduleHead, rows)
+}
+
 func scheduleRow(s model.Schedule) []string {
 	state := string(s.State)
 	if s.Reason != "" {
@@ -43,7 +62,7 @@ func scheduleRow(s model.Schedule) []string {
 	return []string{s.ID, s.Name, s.Interval.String(), state, when(s.LastRunAt), s.LastResult, when(s.NextRunAt), fmt.Sprint(s.Missed)}
 }
 
-const scheduleHead = "ID|NAME|EVERY|STATE|LAST RUN|RESULT|NEXT|MISSED"
+const scheduleHead = "ID|NAME|EVERY|STATE|LAST RUN|RESULT|NEXT|MISSED|APPROVED UNTIL"
 
 func scheduleCmd() *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List schedules", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
@@ -53,11 +72,7 @@ func scheduleCmd() *cobra.Command {
 				return err
 			}
 			return emit(c, map[string]any{"schema_version": model.SchemaVersion, "schedules": all}, func(w io.Writer) {
-				var rows [][]string
-				for _, s := range all {
-					rows = append(rows, scheduleRow(s))
-				}
-				table(w, scheduleHead, rows)
+				printSchedules(c, w, all...)
 				fmt.Fprintln(w, "Schedules run only while monitoring runs: netra monitor start")
 			})
 		})
@@ -72,7 +87,7 @@ func scheduleCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return emit(c, s, func(w io.Writer) { table(w, scheduleHead, [][]string{scheduleRow(s)}) })
+		return emit(c, s, func(w io.Writer) { printSchedules(c, w, s) })
 	}}
 	add.Flags().StringVar(&name, "name", "", "name of the schedule")
 	add.Flags().StringVar(&every, "every", "1h", "interval, at least 15m")
@@ -90,7 +105,7 @@ func scheduleCmd() *cobra.Command {
 		if s, err = saveSchedule(c, s, again); err != nil {
 			return err
 		}
-		return emit(c, s, func(w io.Writer) { table(w, scheduleHead, [][]string{scheduleRow(s)}) })
+		return emit(c, s, func(w io.Writer) { printSchedules(c, w, s) })
 	}}
 	enable.Flags().StringVar(&again, "approval", "", "ID of a new approval; the schedule's own if left out")
 	act := func(cmd string, f func(*app.App, context.Context, string) error, msg string) func(c *cobra.Command, x []string) (string, error) {

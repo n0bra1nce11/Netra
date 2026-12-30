@@ -142,7 +142,7 @@ func Evaluate(ctx context.Context, in Input) []model.Finding {
 			continue
 		}
 		w := o.Web
-		if w.Scheme == "http" && !(w.Status >= 300 && w.Status < 400 && strings.HasPrefix(w.RedirectTo, "https://")) {
+		if w.Scheme == "http" && w.Status != 400 && !(w.Status >= 300 && w.Status < 400 && strings.HasPrefix(w.RedirectTo, "https://")) {
 			add("plaintext-http", model.LevelInfo, o.Address, o.Port, o.Hostname, model.Finding{Title: "Web page without encryption", EvidenceIDs: ids, ObservedAt: at, Confidence: model.ConfidenceObserved,
 				Evidence: fmt.Sprintf("The root page answered over plain HTTP with status %d.", w.Status), Applicability: "Pages that carry logins or internal data.",
 				Limitation: "Only the root page was requested. Whether it matters depends on what the application carries.", Recommendation: "Prefer HTTPS if people log in here."})

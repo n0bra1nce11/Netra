@@ -25,6 +25,12 @@
 - Without root, kernels before 5.7 cannot bind a connection to an interface;
   Netra then refuses to scan.
 
+**Reports**
+- With names shown and addresses hidden, page titles and your own descriptions
+  stay as they are. If one names a host that is not in the report, that stays.
+- Someone who knows the network can recognise it by its ports, services and
+  times of runs.
+
 **This computer**
 - Other programs of the same user can read Netra's data, and a compromised
   browser can use its session.

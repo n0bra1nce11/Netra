@@ -115,6 +115,9 @@ func (a *App) SaveSchedule(ctx context.Context, s model.Schedule, approvalID str
 	if err != nil {
 		return s, fmt.Errorf("approval: %w", err)
 	}
+	if first := a.Now().Add(s.Interval); !ap.Revoked && !ap.ExpiresAt.After(first) && ap.ExpiresAt.After(a.Now()) {
+		return s, Inputf("the approval ends on %s, before the first scan in %s; approve the scope for longer or choose a shorter interval", ap.ExpiresAt.Local().Format("2006-01-02 at 15:04"), s.Interval)
+	}
 	if err := a.sched.Enable(ctx, next, ap, a.Now().UTC()); err != nil {
 		return s, err
 	}

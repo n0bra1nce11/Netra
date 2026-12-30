@@ -92,7 +92,12 @@ func TestCloseDoesNotWaitForIdleClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := net.Dial("unix", filepath.Join(dir, socketName))
+	p, err := shortPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	c, err := net.Dial("unix", p.name)
 	if err != nil {
 		t.Fatal(err)
 	}

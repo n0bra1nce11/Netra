@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/n0bra1nce11/Netra/internal/config"
 	"github.com/n0bra1nce11/Netra/internal/model"
 	"github.com/n0bra1nce11/Netra/internal/policy"
 	"github.com/n0bra1nce11/Netra/internal/registry"
@@ -268,6 +270,7 @@ func (a *App) Suggestions(ctx context.Context) ([]model.LinkSuggestion, error) {
 // answered there. They say nothing about cables or switches.
 type TopologyNetwork struct {
 	ID        string                `json:"id"`
+	Name      string                `json:"name,omitempty"` // the user's
 	Identity  model.NetworkIdentity `json:"identity"`
 	LastRunAt time.Time             `json:"last_run_at"`
 	Devices   []model.Device        `json:"devices"`
@@ -282,6 +285,10 @@ type TopologyNetwork struct {
 // Topology returns the logical structure of every scanned network.
 func (a *App) Topology(ctx context.Context) ([]TopologyNetwork, error) {
 	runs, err := a.Store.LatestRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := a.Store.NetworkNames(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -300,9 +307,92 @@ func (a *App) Topology(ctx context.Context) ([]TopologyNetwork, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, TopologyNetwork{ID: r.NetworkID, Identity: r.Network, LastRunAt: r.StartedAt, Devices: d.Items, Services: s.Items, Endpoints: e.Items, Total: d.Total, TotalServices: s.Total, TotalEndpoints: e.Total})
+		out = append(out, TopologyNetwork{ID: r.NetworkID, Name: names[r.NetworkID], Identity: r.Network, LastRunAt: r.StartedAt, Devices: d.Items, Services: s.Items, Endpoints: e.Items, Total: d.Total, TotalServices: s.Total, TotalEndpoints: e.Total})
 	}
 	return out, nil
+}
+
+// Network is a network that was scanned.
+type Network struct {
+	ID        string                `json:"id"`
+	Name      string                `json:"name,omitempty"` // the user's
+	Identity  model.NetworkIdentity `json:"identity"`
+	LastRunAt time.Time             `json:"last_run_at"`
+}
+
+// Networks lists the networks that were scanned, latest first.
+func (a *App) Networks(ctx context.Context) ([]Network, error) {
+	runs, err := a.Store.LatestRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := a.Store.NetworkNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Network{}
+	for _, r := range runs {
+		out = append(out, Network{ID: r.NetworkID, Name: names[r.NetworkID], Identity: r.Network, LastRunAt: r.StartedAt})
+	}
+	return out, nil
+}
+
+// NameNetwork stores what the user calls a network. Two networks cannot have
+// the same name, because names tell them apart.
+func (a *App) NameNetwork(ctx context.Context, id, name string) error {
+	name, err := clean("name", name, 60, true)
+	if err != nil {
+		return err
+	}
+	names, err := a.Store.NetworkNames(ctx)
+	if err != nil {
+		return err
+	}
+	for other, n := range names {
+		if other != id && name != "" && strings.EqualFold(n, name) {
+			return Inputf("another network has this name already")
+		}
+	}
+	return a.Store.NameNetwork(ctx, id, name, a.Now().UTC())
+}
+
+// NetworkID finds a network by its name or the beginning of its ID.
+func (a *App) NetworkID(ctx context.Context, s string) (string, error) {
+	all, err := a.Networks(ctx)
+	if err != nil {
+		return "", err
+	}
+	found := ""
+	for _, n := range all {
+		if s != "" && (n.ID == s || strings.EqualFold(n.Name, s)) {
+			return n.ID, nil
+		}
+		if s != "" && strings.HasPrefix(n.ID, s) {
+			if found != "" {
+				return "", Inputf("%q fits more than one network", s)
+			}
+			found = n.ID
+		}
+	}
+	if found == "" {
+		return "", Inputf("there is no scanned network %q; see: netra network list", s)
+	}
+	return found, nil
+}
+
+// SavedSettings returns the settings the next start will use.
+func (a *App) SavedSettings() (config.Config, error) {
+	return config.Load(filepath.Join(a.Dir, "config.json"))
+}
+
+// SaveSettings changes settings from the next start on. Approvals keep the
+// limits they were given.
+func (a *App) SaveSettings(changes map[string]string) (config.Config, error) {
+	c, err := config.Save(filepath.Join(a.Dir, "config.json"), changes)
+	if errors.Is(err, config.ErrSetting) {
+		return c, Inputf("%s", err.Error())
+	}
+	return c, err
 }
 
 // Usage reports on storage.

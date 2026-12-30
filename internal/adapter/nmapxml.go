@@ -55,10 +55,7 @@ func unixTime(s string) (time.Time, error) {
 	if err != nil || n <= 0 || n > 253402300799 { // the end of the year 9999
 		return time.Time{}, errFormat
 	}
-	if false {
-		return time.Time{}, errFormat
-	}
-	return time.Unix(n, 0), nil
+	return time.Unix(n, 0).UTC(), nil
 }
 
 // parseNmap reads the elements Netra uses one token at a time. Script output,
@@ -172,6 +169,9 @@ func parseNmap(r io.Reader, lim ImportLimits) (nmapDoc, error) {
 				}
 			case "nmaprun/host/ports/port/service":
 				p.name, p.product, p.version = attrOf(e, "name"), attrOf(e, "product"), attrOf(e, "version")
+				if p.name == "http" && attrOf(e, "tunnel") == "ssl" {
+					p.name = "https"
+				}
 				p.probed = attrOf(e, "method") == "probed"
 			case "nmaprun/runstats/finished":
 				doc.finished = attrOf(e, "exit") == "success"

@@ -327,8 +327,16 @@ export interface ScheduleEvent {
   detail?: string;
 }
 
+export interface Network {
+  id: string;
+  name?: string;
+  identity: NetworkIdentity;
+  last_run_at: string;
+}
+
 export interface TopologyNetwork {
   id: string;
+  name?: string;
   identity: NetworkIdentity;
   last_run_at: string;
   devices: Device[];
@@ -346,6 +354,8 @@ export interface Settings {
   budget: Budget;
   min_interval_ns: number;
   adapter: { tool: string; installed: boolean; reason: string };
+  saved: { name: string; value: string; default: string }[];
+  restart: boolean;
 }
 
 export interface Observation {

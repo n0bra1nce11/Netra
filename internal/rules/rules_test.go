@@ -115,3 +115,11 @@ func TestDeterministic(t *testing.T) {
 		t.Error("the finding's ID depends on the run")
 	}
 }
+
+// Servers that expect encryption answer a plain request with 400.
+func TestRefusedPlainRequestIsNoPage(t *testing.T) {
+	o := model.Observation{ID: "o", Kind: model.KindWeb, Address: "10.77.0.5", Port: 443, Web: &model.WebEvidence{Scheme: "http", Status: 400}}
+	if f := Evaluate(t.Context(), Input{Observations: []model.Observation{o}}); len(f) != 0 {
+		t.Errorf("%+v", f)
+	}
+}

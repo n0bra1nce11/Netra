@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,5 +46,40 @@ func TestRejectInvalidConfig(t *testing.T) {
 		if _, err := Load(p); err == nil {
 			t.Errorf("accepted %s", s)
 		}
+	}
+}
+
+func TestSave(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	c, err := Save(p, map[string]string{"attempts_per_second": "5", "run_timeout": "2m"})
+	if err != nil || c.Budget.AttemptsPerSecond != 5 || c.Budget.RunTimeout != 2*time.Minute {
+		t.Fatalf("%v %+v", err, c)
+	}
+	if i, _ := os.Stat(p); i.Mode().Perm() != 0o600 {
+		t.Errorf("mode %o", i.Mode().Perm())
+	}
+	before, _ := os.ReadFile(p)
+	for name, v := range map[string]string{"attempts_per_second": "5000", "max_addresses": "x", "run_timeout": "9h", "min_interval": "1m", "absent": "1", "port": "80"} {
+		if _, err := Save(p, map[string]string{name: v}); !errors.Is(err, ErrSetting) {
+			t.Errorf("%s = %s: %v", name, v, err)
+		}
+	}
+	if after, _ := os.ReadFile(p); string(after) != string(before) {
+		t.Errorf("a refused change was written: %s", after)
+	}
+	if c, err = Save(p, map[string]string{"attempts_per_second": ""}); err != nil || c.Budget.AttemptsPerSecond != 20 || c.Budget.RunTimeout != 2*time.Minute {
+		t.Errorf("reset: %v %+v", err, c)
+	}
+	if got, err := Load(p); err != nil || got != c {
+		t.Errorf("%v %+v", err, got)
+	}
+	// Every setting can be saved as it is shown.
+	for _, s := range c.Settings() {
+		if _, err := Save(p, map[string]string{s.Name: s.Value}); err != nil {
+			t.Errorf("%s: %v", s.Name, err)
+		}
+	}
+	if got, err := Load(p); err != nil || got != c {
+		t.Errorf("%v %+v", err, got)
 	}
 }

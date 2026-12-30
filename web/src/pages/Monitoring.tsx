@@ -19,9 +19,10 @@ function Edit({ schedule: s, approvals, onClose, onSaved }: { schedule: Schedule
   const act = useAction();
   const known = intervals.some(([m]) => String(m) === minutes);
   const until = valid.find((a) => a.id === approval)?.expires_at;
+  const tooLate = until !== undefined && now + Number(minutes) * 60000 >= new Date(until).getTime();
   return (
     <Dialog title={s ? `Enable ${s.name}` : 'Add a schedule'} onClose={onClose} footer={
-      <><Button onClick={onClose}>Close</Button><Button tone="main" disabled={act.busy || !name.trim() || !approval} onClick={() => void act.run(async () => {
+      <><Button onClick={onClose}>Close</Button><Button tone="main" disabled={act.busy || !name.trim() || !approval || tooLate} onClick={() => void act.run(async () => {
         const body = { name, interval_minutes: Number(minutes), approval_id: approval };
         await (s ? send('PUT', `/schedules/${encodeURIComponent(s.id)}`, body) : send('POST', '/schedules', body));
         onSaved();
@@ -38,7 +39,7 @@ function Edit({ schedule: s, approvals, onClose, onSaved }: { schedule: Schedule
           {valid.map((a) => <option key={a.id} value={a.id}>{a.plan.name || 'Unnamed scope'}, {count(a.plan.targets.length, 'address', 'addresses')}, until {when(a.expires_at)}</option>)}
         </Select>
       ) : <Notice>There is no valid approval. Prepare a scan and choose “Approve only” first.</Notice>}
-      <Problem text={act.error} />
+      <Problem text={tooLate ? 'This approval ends before the first scan. Choose a shorter interval, or approve the scope for longer.' : act.error} />
     </Dialog>
   );
 }
@@ -62,7 +63,7 @@ export function Monitoring() {
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-panel px-4 py-4">
           <div>
             <p className="font-medium"><State look={on ? 'good' : 'open'}>{on ? 'Schedules are running' : 'Schedules are not running'}</State></p>
-            <p className="mt-0.5 max-w-xl text-sm text-soft">{on ? `Since ${when(status?.monitoring_since)}. You can close this page; it goes on until you stop it or this computer shuts off.` : 'Nothing is scanned by itself. Netra never starts on login.'}</p>
+            <p className="mt-0.5 max-w-xl text-sm text-soft">{on ? `Since ${when(status?.monitoring_since)}. You can close this page. It goes on until you stop it or this computer shuts off, on most systems also after you log out.` : 'Nothing is scanned by itself. Netra never starts on login.'}</p>
           </div>
           <Button tone={on ? 'plain' : 'main'} disabled={act.busy || !status} onClick={() => void act.run(async () => { await send('POST', on ? '/monitor/stop' : '/monitor/start'); reload(); })}>{on ? 'Stop monitoring' : 'Start monitoring'}</Button>
         </div>

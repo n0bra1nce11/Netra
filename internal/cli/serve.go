@@ -8,6 +8,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -159,6 +160,9 @@ func (d *daemon) handle(ctx context.Context, cmd, arg string) (any, error) {
 		d.stop()
 		return os.Getpid(), nil
 	}
+	if cmd == "pid" {
+		return os.Getpid(), nil
+	}
 	select {
 	case <-d.ready:
 	case <-time.After(20 * time.Second):
@@ -253,14 +257,14 @@ func openCmd() *cobra.Command {
 			if started {
 				fmt.Fprintln(c.ErrOrStderr(), "Netra runs in the background until: netra stop")
 			}
-			var url string
-			if ok, err := remote(c, "launch", "", &url); err != nil {
+			var link string
+			if ok, err := remote(c, "launch", "", &link); err != nil {
 				return err
 			} else if !ok {
 				return errors.New("Netra stopped before the dashboard could be opened")
 			}
 			if show {
-				_, err := fmt.Fprintln(c.OutOrStdout(), url)
+				_, err := fmt.Fprintln(c.OutOrStdout(), link)
 				return err
 			}
 			dir, err := stateDir(c)
@@ -268,11 +272,11 @@ func openCmd() *cobra.Command {
 				return err
 			}
 			page := filepath.Join(dir, launchName)
-			doc := `<!DOCTYPE html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=` + html.EscapeString(url) + `"><title>Netra</title><p>Opening Netra.</p>`
+			doc := `<!DOCTYPE html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=` + html.EscapeString(link) + `"><title>Netra</title><p>Opening Netra.</p>`
 			if err := writeFile(page, []byte(doc), true); err != nil {
 				return err
 			}
-			if err := openBrowser("file://" + page); err != nil {
+			if err := openBrowser((&url.URL{Scheme: "file", Path: page}).String()); err != nil {
 				return fmt.Errorf("the browser could not be opened (%w); use: netra open --print", err)
 			}
 			return done(c, "The dashboard opens in your browser. If it does not, use: netra open --print")
@@ -292,14 +296,15 @@ func showError(c *cobra.Command, cause error) {
 	page := filepath.Join(dir, "open-error.html")
 	doc := `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Netra</title><h1>Netra could not open</h1><p>` + html.EscapeString(sanitize.Terminal(cause.Error())) + `</p></html>`
 	if writeFile(page, []byte(doc), true) == nil {
-		_ = openBrowser("file://" + page) // there is nowhere else to say it
+		_ = openBrowser((&url.URL{Scheme: "file", Path: page}).String()) // there is nowhere else to say it
 	}
 }
 
 func stopCmd() *cobra.Command {
 	return &cobra.Command{Use: "stop", Short: "Stop the background process, monitoring and running scans", Args: args(cobra.NoArgs),
 		RunE: func(c *cobra.Command, _ []string) error {
-			ok, err := remote(c, "stop", "", nil)
+			var pid, now int
+			ok, err := remote(c, "stop", "", &pid)
 			if err != nil {
 				return err
 			}
@@ -307,9 +312,9 @@ func stopCmd() *cobra.Command {
 				return done(c, "Netra is not running.")
 			}
 			for range 300 {
-				// While it winds down it may refuse to answer; only its
-				// absence counts.
-				if ok, _ := remote(c, "stop", "", nil); !ok {
+				// While it winds down it may refuse to answer; only its absence
+				// counts, or another process that was started meanwhile.
+				if ok, err := remote(c, "pid", "", &now); !ok || err == nil && now != pid {
 					return done(c, "Netra has stopped.")
 				}
 				time.Sleep(100 * time.Millisecond)
@@ -330,7 +335,7 @@ func monitorCmd() *cobra.Command {
 			} else if !ok {
 				return errors.New("Netra stopped before monitoring could start")
 			}
-			return done(c, "Monitoring is on. It ends with: netra monitor stop, netra stop, or a restart of the computer.")
+			return done(c, "Monitoring is on. It ends with: netra monitor stop, netra stop, or a restart of the computer. On most systems it goes on after you log out.")
 		}}
 	start.Flags().IntVar(&port, "port", 0, "port of the dashboard if Netra has to be started")
 	stop := &cobra.Command{Use: "stop", Short: "Stop monitoring and its scan; Netra keeps running", Args: args(cobra.NoArgs),

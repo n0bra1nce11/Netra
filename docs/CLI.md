@@ -5,7 +5,7 @@ Every command has `--help`. These options work with all of them:
 | Option | Meaning |
 |---|---|
 | `--json` | print JSON on standard output; progress and messages go to standard error |
-| `--state-dir DIR` | use another data directory (default `NETRA_STATE_DIR`, or `~/.local/state/netra`) |
+| `--state-dir DIR` | use another data directory (default `NETRA_STATE_DIR`, or `netra` in `XDG_STATE_HOME`, which is `~/.local/state` if not set) |
 
 IDs may come from the matching `list` command or from `--json` output.
 
@@ -74,8 +74,11 @@ also takes `--valid-for` (8 hours by default, at most 30 days), `--by` and
 | `netra changes` | what changed between comparable runs |
 | `netra findings` | what deserves a look |
 | `netra ack change ID`, `netra ack finding ID` | marks one as seen |
-| `netra compare BEFORE AFTER` | compares two runs |
+| `netra compare BEFORE AFTER` | compares any two runs that asked the same |
 | `netra baseline RUN` | reports later differences from this run; `--clear NETWORK` ends that |
+
+After a scan, Netra compares it with the latest run of the same scope name and
+profile.
 
 Lists take `--search`, `--network`, `--limit` and `--offset`.
 
@@ -106,8 +109,11 @@ Lists take `--search`, `--network`, `--limit` and `--offset`.
 | `netra schedule delete SCHEDULE --yes` | deletes one |
 | `netra monitor start`, `netra monitor status`, `netra monitor stop` | monitoring itself |
 
-Monitoring never starts by itself. It continues after the browser is closed and
-ends with `netra monitor stop`, `netra stop`, or when you log out or shut down.
+Monitoring never starts by itself. It continues after the browser is closed and,
+on most systems, after you log out. It ends with `netra monitor stop`,
+`netra stop` or a restart of the computer, and each schedule pauses when its
+approval ends. An approval holds for 8 hours unless you say otherwise, so a
+daily schedule needs one with, for example, `--valid-for 7d`.
 
 ## Reports and storage
 
@@ -120,11 +126,29 @@ ends with `netra monitor stop`, `netra stop`, or when you log out or shut down.
 | `netra storage prune --older-than 90d --yes` | deletes old runs; nothing is deleted by itself |
 
 Reports leave out addresses, names and owners unless you add `--addresses` or
-`--names`. Read a report before you share it.
+`--names`. Hosts are then called `host-1` and so on, in a random order that
+differs from report to report. Of server headers, only the names and versions of
+well-known software stay. Read a report before you share it.
+
+## Networks
+
+| Command | What it does |
+|---|---|
+| `netra network list` | networks you scanned, with gateway and last scan |
+| `netra network name NETWORK NAME` | says what you call one; many places use the same addresses |
+
+`--network` takes that name, or the beginning of the ID.
 
 ## Settings
 
-An optional file `config.json` in the data directory changes the limits:
+| Command | What it does |
+|---|---|
+| `netra settings list` | settings in use, and their defaults |
+| `netra settings set SETTING VALUE` | changes one, for example `max_addresses 512` |
+| `netra settings reset SETTING` | goes back to the default |
+
+A running Netra uses changed settings after `netra stop`. Approvals keep the
+limits they were given. The settings are in `config.json` in the data directory:
 
 ```json
 { "port": 9878, "max_addresses": 256, "max_concurrent": 32, "attempts_per_second": 20,
