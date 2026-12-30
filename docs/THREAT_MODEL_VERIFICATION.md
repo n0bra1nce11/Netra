@@ -39,12 +39,13 @@ mean that no defect is left.
 
 ## Fuzzing
 
-15 minutes for each target on 30 December 2026, commit `8a13589`. The code under
-test is unchanged since then unless noted below. No failure was found.
+15 minutes for each target on 30 December 2026: `FuzzImport` on commit `688c633`,
+the others on `8a13589`. The code they test is the same in the release. No
+failure was found.
 
 | Target | Input | Executions |
 |---|---|---|
-| `FuzzImport` | Nmap XML | 19,665,072 |
+| `FuzzImport` | Nmap XML | 68,365,121 |
 | `FuzzTargets` | addresses and networks of a scope | 20,726,347 |
 | `FuzzClassifyGreeting` | service greetings | 8,213,551 |
 | `FuzzReadPage` | HTTP responses and pages | 9,526,744 |

@@ -5,8 +5,8 @@ computer, not promises.
 
 | | |
 |---|---|
-| Commit | `6594b6fb4f7cf307b69abf0a44dc9a2099e41687`, built with Go 1.27.5 for linux/amd64 |
-| Processor | 11th Gen Intel Core i7-11800H, 2.30 GHz, 16 threads; a laptop, load average 3.6 at the start |
+| Commit | `b98345ed3c163e06e057a32e3b140bb2fb3586cc`, built with Go 1.27.5 for linux/amd64 |
+| Processor | 11th Gen Intel Core i7-11800H, 2.30 GHz, 16 threads; a laptop, load average 7.2 at the start, falling, from work that had just ended |
 | Memory, system | 23 GiB, Linux 7.1.5 (Kali) |
 | Browser | Chromium 156, without a window |
 
@@ -17,14 +17,14 @@ no delay from cables or switches.
 
 | What | Result |
 |---|---|
-| `netra version`, whole process | median 2.6 ms, slowest 3.0 ms of 20 |
+| `netra version`, whole process | median 2.5 ms, slowest 3.3 ms of 20 |
 | Scan of 14 addresses with 20 ports at the default limits | 16.2 s, 62 connection attempts on the wire, at most 7 in any second |
-| Ctrl-C until the process has ended and saved its partial result | median 4.5 ms, slowest 6.3 ms of 10 |
-| `netra monitor start` until the background process answers | 105 ms |
-| Background process, monitoring on, nothing due, 20 s | 16.3 MiB resident, no measurable processor time, no packets sent |
-| Overview page until its data is on screen | median 98 ms, slowest 109 ms of 10 |
-| Services page | median 141 ms, slowest 171 ms of 10 |
-| Topology page | median 114 ms, slowest 146 ms of 10 |
+| Ctrl-C until the process has ended and saved its partial result | median 4.8 ms, slowest 6.7 ms of 10 |
+| `netra monitor start` until the background process answers | 106 ms |
+| Background process, monitoring on, nothing due, 20 s | 16.8 MiB resident, no measurable processor time, no packets sent |
+| Overview page until its data is on screen | median 101 ms, slowest 114 ms of 10 |
+| Services page | median 130 ms, slowest 165 ms of 10 |
+| Topology page | median 121 ms, slowest 139 ms of 10 |
 
 **How fast is a scan?** The limits decide, not the program. The default allows
 20 attempts per second and 32 connections at a time, at most 4 of them to one
@@ -39,18 +39,18 @@ and 508 web endpoints; each scan has 30 ports per address. Median of 5
 repetitions, with the fastest and slowest.
 
 ```
-BenchmarkPreview                   median of 5:      0.109 ms  (0.105 to 0.111)      98.2 KiB allocated
-BenchmarkCheck                     median of 5:      0.039 ms  (0.038 to 0.040)       9.6 KiB allocated
+BenchmarkPreview                   median of 5:      0.116 ms  (0.112 to 0.117)      98.4 KiB allocated
+BenchmarkCheck                     median of 5:      0.040 ms  (0.039 to 0.047)       9.6 KiB allocated
 BenchmarkClassifyGreeting          median of 5:      0.003 ms  (0.003 to 0.003)       0.1 KiB allocated
-BenchmarkImport                    median of 5:    154.416 ms  (148.071 to 168.372)   29763.3 KiB allocated
-BenchmarkCompare                   median of 5:      2.728 ms  (2.697 to 2.874)    2982.1 KiB allocated
-BenchmarkSaveScan                  median of 5:    154.274 ms  (149.362 to 169.304)   34762.3 KiB allocated
-BenchmarkQuery/devices             median of 5:      0.248 ms  (0.225 to 0.253)      86.2 KiB allocated
-BenchmarkQuery/services-search     median of 5:      0.580 ms  (0.560 to 0.639)      15.6 KiB allocated
-BenchmarkQuery/findings            median of 5:      1.526 ms  (1.494 to 1.711)     126.7 KiB allocated
-BenchmarkReport/json               median of 5:    120.398 ms  (107.075 to 122.853)   45165.0 KiB allocated
-BenchmarkReport/csv                median of 5:    108.055 ms  (104.309 to 116.009)   34628.7 KiB allocated
-BenchmarkReport/html               median of 5:    135.094 ms  (133.115 to 138.733)   46715.5 KiB allocated
+BenchmarkImport                    median of 5:    169.235 ms  (150.789 to 193.003)   29745.3 KiB allocated
+BenchmarkCompare                   median of 5:      2.765 ms  (2.668 to 2.911)    2982.1 KiB allocated
+BenchmarkSaveScan                  median of 5:    158.568 ms  (154.993 to 173.862)   33675.9 KiB allocated
+BenchmarkQuery/devices             median of 5:      0.252 ms  (0.242 to 0.267)      86.1 KiB allocated
+BenchmarkQuery/services-search     median of 5:      0.645 ms  (0.585 to 0.682)      15.6 KiB allocated
+BenchmarkQuery/findings            median of 5:      1.612 ms  (1.570 to 1.732)     126.7 KiB allocated
+BenchmarkReport/json               median of 5:    128.057 ms  (119.926 to 136.315)   46000.1 KiB allocated
+BenchmarkReport/csv                median of 5:    121.306 ms  (118.809 to 136.081)   38251.6 KiB allocated
+BenchmarkReport/html               median of 5:    157.176 ms  (151.208 to 159.430)   48246.9 KiB allocated
 ```
 
 - **Preview** plans a scan, **Check** is the examination before each connection,
