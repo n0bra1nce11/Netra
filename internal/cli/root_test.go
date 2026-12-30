@@ -45,3 +45,20 @@ func TestUnknownCommandExit2(t *testing.T) {
 		}
 	}
 }
+
+func TestInterfacesJSON(t *testing.T) {
+	code, out, errOut := run(t, "interfaces", "--json")
+	if code != ExitOK {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	var v struct {
+		SchemaVersion int `json:"schema_version"`
+		Interfaces    []struct {
+			Name      string `json:"name"`
+			Scannable *bool  `json:"scannable"`
+		} `json:"interfaces"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil || v.SchemaVersion != 1 || len(v.Interfaces) == 0 || v.Interfaces[0].Scannable == nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}

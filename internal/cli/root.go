@@ -72,7 +72,7 @@ func newRoot() *cobra.Command {
 	}
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &exitError{ExitUsage, err} })
-	root.AddCommand(versionCmd())
+	root.AddCommand(versionCmd(), interfacesCmd())
 	return root
 }
 
