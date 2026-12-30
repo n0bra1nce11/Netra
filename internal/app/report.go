@@ -28,7 +28,7 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 	if len(runIDs) == 0 || len(runIDs) > maxReportRuns {
 		return r, Inputf("a report covers from 1 to %d runs", maxReportRuns)
 	}
-	seen := map[[2]any]bool{}
+	seen := map[place]bool{}
 	for _, id := range runIDs {
 		run, err := a.Store.Run(ctx, id)
 		if err != nil {
@@ -41,7 +41,9 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 		r.Runs = append(r.Runs, run)
 		for _, o := range obs {
 			r.Observations = append(r.Observations, model.ReportedFact{RunID: id, Observation: o})
-			seen[[2]any{o.Address, o.Port}] = true
+			if run.Source == model.SourceNative {
+				seen[place{run.NetworkID, o.Address, o.Port}] = true
+			}
 		}
 		if run.Source != model.SourceNative {
 			r.Limitations = append(r.Limitations, "Imported results are what the file says; Netra did not observe them.")
@@ -76,8 +78,15 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 	return report.Minimize(r, d), ctx.Err()
 }
 
+// place is where an endpoint is. Many networks use the same addresses.
+type place struct {
+	network, address string
+	port             uint16
+}
+
 // addApplications adds the applications that have an endpoint in the report.
-func (a *App) addApplications(ctx context.Context, r *model.Report, seen map[[2]any]bool) error {
+// Imported results belong to no network, so they have no applications.
+func (a *App) addApplications(ctx context.Context, r *model.Report, seen map[place]bool) error {
 	apps, err := all(ctx, model.Query{}, a.Store.Applications)
 	if err != nil {
 		return err
@@ -88,7 +97,7 @@ func (a *App) addApplications(ctx context.Context, r *model.Report, seen map[[2]
 			if err != nil {
 				return err
 			}
-			if seen[[2]any{e.Address, e.Port}] {
+			if seen[place{e.NetworkID, e.Address, e.Port}] {
 				r.Applications = append(r.Applications, x)
 				break
 			}

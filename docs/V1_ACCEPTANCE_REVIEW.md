@@ -28,7 +28,7 @@ GitHub are recorded there. The threats are treated one by one in
 | Point | Result | How it was met |
 |---|---|---|
 | The preview shows the exact work before any traffic, and one budget covers everything | Pass | `TestPlanLowerBound`, `TestBudgetPreviewWarns`, `TestSimultaneousJobsShareBudget`, `TestRetryCounts` |
-| Applications, environments and owners stay apart from observations | Pass, differently | An environment is part of each link instead of a record of its own. `TestAppMoveUserConfirmed`, `TestAnnotationsNotObserved` |
+| Applications, environments and owners stay apart from observations | Pass, differently | An environment is part of each link, and owner and team are texts of the application, instead of records of their own. `TestAppMoveUserConfirmed`, `TestAnnotationsNotObserved` |
 | Approvals bind network, route, methods, limits and time, checked before each connection | Pass, differently | Netra asks no DNS server; the user gives a name with its address. `TestApprovalBindsAllFields`, `TestRouteRechecked`, `TestLabRouteChange` |
 | An external scanner runs only if it can be held to the same limits; otherwise import only | Pass | It cannot, so Netra only imports. `TestUnverifiedAdapterDisabled` |
 | No page bodies, cookies or credentials are stored; secrets are removed first | Pass | `TestNoSyntheticSecretAtRest`, `TestNoRawGreetingStored`, `TestSyntheticSecretAllFormats` |

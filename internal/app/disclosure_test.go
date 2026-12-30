@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/n0bra1nce11/Netra/internal/model"
 	"github.com/n0bra1nce11/Netra/internal/protocol"
 	"github.com/n0bra1nce11/Netra/internal/report"
+	"github.com/n0bra1nce11/Netra/internal/testnet"
 )
 
 // Reports built from real scans of pages that name themselves, their owner and
@@ -130,5 +132,85 @@ func TestReportsKeepNetrasServiceNames(t *testing.T) {
 	}
 	if len(want) < 40 {
 		t.Error("nothing was compared")
+	}
+}
+
+// The finding about an incomplete run repeats the reason, which names the
+// interface.
+func TestInterruptedScanHidesTheInterface(t *testing.T) {
+	const name = "enx020000000002"
+	l := newLab(t)
+	l.net.Update(func(n *testnet.Net) { n.Iface.Name = name })
+	s := model.Scope{Interface: name, Targets: []string{"10.77.0.0/26"}}
+	p := model.Profile{Name: "Contoso audit", Ports: []uint16{80}, Methods: model.ActiveMethods}
+	plan, err := l.Preview(t.Context(), s, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	l.net.OnDial = func(netip.AddrPort) {
+		if n++; n == 20 {
+			l.net.Update(func(x *testnet.Net) {
+				x.Iface.Up, x.Iface.Scannable, x.Iface.Reason = false, false, "the interface is down or not connected"
+			})
+		}
+	}
+	run, _ := l.RunScan(t.Context(), a.ID, "", nil)
+	if !strings.Contains(run.Coverage.Reason, name) {
+		t.Fatalf("the reason does not name the interface: %q", run.Coverage.Reason)
+	}
+	for _, d := range []report.Disclosure{{}, {Names: true}} {
+		r, err := l.BuildReport(t.Context(), []string{run.ID}, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []report.Format{report.JSON, report.CSV, report.HTML} {
+			var b bytes.Buffer
+			if err := report.Render(t.Context(), &b, f, r); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(b.String(), name) || !strings.Contains(b.String(), "interface-1") {
+				t.Errorf("%s %+v: the interface is shown, or the reason is gone", f, d)
+			}
+			if !d.Names && strings.Contains(b.String(), "Contoso") {
+				t.Errorf("%s: the name of the profile is shown", f)
+			}
+		}
+	}
+}
+
+// Many networks use the same addresses. A report about one must not name the
+// applications of another.
+func TestReportLeavesOutOtherNetworks(t *testing.T) {
+	l := newLab(t)
+	s := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(s.Close)
+	l.net.Serve("10.77.0.5:18080", s.Listener.Addr().String())
+	first := l.scan(t, l.approve(t, []string{"10.77.0.5"}, 18080))
+	ends, err := l.Endpoints(t.Context(), model.Query{NetworkID: first.NetworkID})
+	if err != nil || len(ends.Items) == 0 {
+		t.Fatal(err, ends)
+	}
+	x, err := l.SaveApplication(t.Context(), model.Application{Name: "Payroll of A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Link(t.Context(), x.ID, ends.Items[0].ID, "production"); err != nil {
+		t.Fatal(err)
+	}
+	l.net.Update(func(n *testnet.Net) { n.GateMAC = "02:00:00:00:99:99" })
+	second := l.scan(t, l.approve(t, []string{"10.77.0.5"}, 18080))
+	if first.NetworkID == second.NetworkID {
+		t.Fatal("the networks are the same")
+	}
+	for id, want := range map[string]int{first.ID: 1, second.ID: 0} {
+		r, err := l.BuildReport(t.Context(), []string{id}, report.Disclosure{Addresses: true, Names: true})
+		if err != nil || len(r.Applications) != want {
+			t.Errorf("%v: %d applications instead of %d", err, len(r.Applications), want)
+		}
 	}
 }

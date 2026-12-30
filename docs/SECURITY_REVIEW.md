@@ -34,7 +34,7 @@ critical or high defect, but some in the corrections themselves:
 | Severity | Finding | Outcome |
 |---|---|---|
 | Medium | Very short host names, such as `pc`, and interface names with unusual characters stayed in reports. | Fixed. `TestNamesOfEveryFormAreHidden` |
-| Medium | Names that are ordinary words, also from certificates, were replaced everywhere, so that a report could say `name-1` instead of `web`. | Fixed: fields are replaced exactly, and Netra's own words stay. `TestNamesDoNotRewriteTheReport` |
+| Medium | Names that are ordinary words, also from certificates, were replaced everywhere, so that a report could say `name-1` instead of `web`. | Fixed: fields are replaced exactly, and texts by Netra stay, apart from the reason why a run ended. `TestNamesDoNotRewriteTheReport` |
 | Medium | The job that publishes a release needed a file that did not exist. | Added, and checked before publishing. |
 | Low | Reports with addresses but without names showed paths of redirects and descriptive certificate subjects; imported service names and exact certificate times stayed. | Fixed. `TestAddressesWithoutNamesHideWhatPagesSay`, `TestOnlyKnownServicesKeepTheirNames`, `TestCertificateTimesAreDates` |
 | Low | A server that declined the handshake and said nothing else was not recognised as speaking TLS. | Fixed. `TestRefusedHandshakeAlone` |
@@ -42,7 +42,20 @@ critical or high defect, but some in the corrections themselves:
 | Low | A database from an earlier development version lacked a table. | Fixed. `TestOlderDatabaseIsMigrated` |
 | Low | A settings file with an error can only be corrected by hand. | Accepted; the message names the file and the error. |
 
-These last corrections were tested, but not reviewed independently again.
+A fourth reviewer checked these corrections and all boundaries once more in the
+release candidate, commit `44ede9d`. There was no critical or high defect:
+
+| Severity | Finding | Outcome |
+|---|---|---|
+| Medium | The finding about an interrupted scan named the network interface in default reports. The corrections above had introduced this. | Fixed. `TestInterruptedScanHidesTheInterface` |
+| Medium | GitHub would have built the release with an older Go 1.27 than the one tested. | Fixed: the version is given exactly. |
+| Medium | A report with names listed applications of another network with the same addresses. | Fixed. `TestReportLeavesOutOtherNetworks` |
+| Low | Databases of some development builds could not be opened. | Fixed. `TestDatabaseOfADevelopmentBuildOpens` |
+| Low | A program could give a profile a name that default reports showed. | Fixed. |
+| Low | The publishing job did not check that the tag is on the main branch. | Fixed. |
+| Low | Only the default gateway is recognised by its hardware address; some limits of reports were not described. | Described in [LIMITATIONS](LIMITATIONS.md). |
+
+The corrections of this last round were tested, but not reviewed independently.
 
 ## Earlier stages
 

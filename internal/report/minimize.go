@@ -163,6 +163,9 @@ func limitText(r *model.Report, d Disclosure) {
 	r.Applications = nil
 	for i := range r.Runs {
 		r.Runs[i].ScopeName = ""
+		if p := &r.Runs[i].Profile; *p != "" && !slices.Contains([]string{"standard", "web", "quick", "nmap import"}, *p) {
+			*p = "custom" // programs can give a profile any name
+		}
 	}
 }
 
@@ -315,7 +318,12 @@ func hideHosts(r *model.Report) {
 		f := &r.Findings[i]
 		set(nameNames, &f.Hostname)
 		set(networkNames, &f.NetworkID)
-		replace(own, &f.Evidence)
+		if f.Rule == "incomplete-coverage" { // it repeats the reason of the run
+			f.Evidence = replaceNames(f.Evidence, interfaceNames)
+			replace(reason, &f.Evidence)
+		} else {
+			replace(own, &f.Evidence)
+		}
 	}
 	for i := range r.Changes {
 		c := &r.Changes[i]

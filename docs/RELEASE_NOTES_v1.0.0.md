@@ -36,7 +36,7 @@ cd netra-1.0.0-linux-amd64
   nothing is there. A finding is not a vulnerability.
 - The files have checksums but no signature.
 - Browsers installed as a snap or flatpak need `netra open --print`.
-- The reviews were made by AI reviewers. No human security auditor has examined
-  this release.
+- Netra was developed with the help of AI, and the reviews were made by AI
+  reviewers. No human security auditor has examined this release.
 
 More in `docs/LIMITATIONS.md` and `docs/SECURITY_REVIEW.md`.

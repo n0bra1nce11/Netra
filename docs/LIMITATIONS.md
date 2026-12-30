@@ -22,16 +22,25 @@
   scan, the scan goes on; if it changes, the scan ends.
 - A route that changes only after the last attempt of a scan is not noticed.
 - A network without a gateway is told apart only by interface and addresses.
-- A preview is refused until the gateway's hardware address is known. Any
-  ordinary use of the network makes it known.
+- Only the default gateway is recognised by its hardware address. If targets are
+  behind another router, its IP address, the interface and the source address
+  are checked, but not whether the same device still holds that IP address.
+- A preview and the start of a scan are refused until the gateway's hardware
+  address is known. Any ordinary use of the network makes it known. A schedule
+  leaves out that turn and counts it as missed.
 - Virtual interfaces of VirtualBox and VMware are recognised by name.
 - Without root, kernels before 5.7 cannot bind a connection to an interface;
   Netra then refuses to scan.
 
 **Reports**
 - With names shown and addresses hidden, page titles and your own words stay,
-  except for addresses and the names of hosts in the report. Anything else in
+  except for addresses and the names of hosts in the report with three or more
+  characters. Anything else in
   them that points to a host stays, too, such as part of a name in your own text.
+- With addresses hidden, versions with four numbers, such as 1.21.4.1, are
+  hidden too, because they look like addresses. If a host or interface is named
+  like an ordinary word, that word is replaced in the reason why a run ended.
+- Applications are not listed for imported results, which belong to no network.
 - Someone who knows the network can recognise it by its ports, services and
   times of runs.
 

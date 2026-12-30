@@ -61,6 +61,7 @@ where both asked the same question.
 | Nmap results are imported, Nmap is not run | it cannot be held to the check before each connection; see [ADAPTERS](ADAPTERS.md) |
 | A network is known by interface, prefix, gateway and the gateway's hardware address | the same private addresses exist in many places |
 | Reports hide addresses and names by default, and then keep only text known to be harmless | reports get shared, and services say all kinds of things about themselves |
+| Owner and team are texts of an application, not records of their own | they are for people to read; the history keeps earlier values |
 | An application's environment is part of each link, not a record of its own | one application often runs in several environments; a list of environments would add nothing |
 | Settings apply after a restart | one shared limiter holds for the whole life of the process |
 | The launch link reaches the browser in a private file | other users can read command lines |

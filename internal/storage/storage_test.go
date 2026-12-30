@@ -457,3 +457,22 @@ func TestNetworkNamesAreUnique(t *testing.T) {
 		}
 	}
 }
+
+// Development builds before the release had the table already in version 1.
+func TestDatabaseOfADevelopmentBuildOpens(t *testing.T) {
+	dir := state(t)
+	s, err := openWith(t.Context(), dir, DefaultLimits(), []string{migrations()[0] + migrations()[1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, dir, DefaultLimits())
+	b := filepath.Join(t.TempDir(), "b.db")
+	if err := s.Backup(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := Restore(t.Context(), dir, b); err != nil {
+		t.Errorf("its backup is refused: %v", err)
+	}
+}
