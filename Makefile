@@ -1,0 +1,34 @@
+# Every test target passes -count=1: a cached result is not a verification.
+GO        ?= go
+VERSION   := $(shell sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/version.go)
+VULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+PKGS      := ./...
+
+.PHONY: build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses clean
+
+build:
+	CGO_ENABLED=0 $(GO) build -trimpath -o bin/netra ./cmd/netra
+
+test:
+	$(GO) test -count=1 $(PKGS)
+
+race:
+	CGO_ENABLED=1 $(GO) test -race -count=1 $(PKGS)
+
+vet:
+	$(GO) vet $(PKGS)
+
+fmt-check:
+	@test -z "$$(gofmt -l cmd internal)" || { gofmt -l cmd internal; echo "run gofmt -w"; exit 1; }
+
+vuln:
+	$(GO) run $(VULNCHECK) $(PKGS)
+
+# Later milestones fill these in. Until then they fail rather than pretend.
+web web-check e2e fuzz bench release smoke licenses:
+	@echo "target '$@' is not implemented yet" >&2; exit 1
+
+check: fmt-check vet test race
+
+clean:
+	rm -rf bin dist

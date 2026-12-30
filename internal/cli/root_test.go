@@ -1,0 +1,47 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func run(t *testing.T, args ...string) (code int, out, errOut string) {
+	t.Helper()
+	var o, e bytes.Buffer
+	code = Execute(context.Background(), args, strings.NewReader(""), &o, &e)
+	return code, o.String(), e.String()
+}
+
+func TestVersionJSON(t *testing.T) {
+	code, out, errOut := run(t, "version", "--json")
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("code %d, stderr %q", code, errOut)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("stdout is not JSON: %v: %q", err, out)
+	}
+	for _, k := range []string{"schema_version", "name", "version", "commit", "go", "platform"} {
+		if _, ok := v[k]; !ok {
+			t.Errorf("missing field %q in %s", k, out)
+		}
+	}
+	if v["name"] != "netra" {
+		t.Errorf("name = %v", v["name"])
+	}
+}
+
+func TestUnknownCommandExit2(t *testing.T) {
+	for _, args := range [][]string{{"frobnicate"}, {"version", "--no-such-flag"}, {"version", "extra"}} {
+		code, out, errOut := run(t, args...)
+		if code != ExitUsage {
+			t.Errorf("%v: code %d, want %d", args, code, ExitUsage)
+		}
+		if out != "" || errOut == "" {
+			t.Errorf("%v: stdout %q, stderr %q", args, out, errOut)
+		}
+	}
+}
