@@ -45,10 +45,88 @@ test('the launch token leaves the address bar before anything else happens', asy
 });
 
 test('without a session it says how to get one and shows no data', async () => {
-  fakeServer({ 'GET /status': { status: 401, body: { code: 'session', error: 'x' } } });
+  const calls = fakeServer({});
   render(<App />);
   expect(await screen.findByText('netra open')).toBeTruthy();
   expect(screen.queryByRole('navigation')).toBeNull();
+  expect(calls).toHaveLength(0);
+});
+
+test('a session that ends leads back to the closed page', async () => {
+  fakeServer({ 'GET /status': { status: 401, body: { code: 'session', error: 'x' } } });
+  open('/devices');
+  expect(await screen.findByText('netra open')).toBeTruthy();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(sessionStorage.getItem('netra-key')).toBeNull();
+});
+
+test('a launch link pasted into a closed page opens it', async () => {
+  const calls = fakeServer({});
+  render(<App />);
+  await screen.findByText('netra open');
+  location.hash = '#token=pasted';
+  expect(await screen.findByRole('navigation')).toBeTruthy();
+  expect(location.href).not.toContain('pasted');
+  expect(sent(calls, 'POST', '/session')[0]?.body).toEqual({ token: 'pasted' });
+});
+
+test('a scan that failed before it began says so', async () => {
+  const failed = { ...job, state: 'failed', finished_at: run.started_at, error: 'another Netra process is scanning' };
+  fakeServer({ ...scans, 'GET /status': { body: { ...status, jobs: [failed] } } });
+  open('/scans');
+  const a = await screen.findByRole('alert');
+  expect(a.textContent).toContain('another Netra process is scanning');
+  await userEvent.click(within(a).getByRole('button', { name: 'Dismiss' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('what could not be loaded is not called empty', async () => {
+  const broken = { status: 500, body: { code: 'internal', error: 'broken' } };
+  fakeServer({ 'GET /runs': { body: page([run]) }, 'GET /findings': broken, 'GET /changes': broken });
+  open('/overview');
+  await screen.findByText('Latest runs');
+  await waitFor(() => expect(screen.getAllByText('broken').length).toBeGreaterThan(1));
+  expect(screen.queryByText(/No findings|No changes/)).toBeNull();
+});
+
+test('an emptied last page leads to the one before it', async () => {
+  const runs = (c: Call) => {
+    const offset = Number(new URLSearchParams(c.path.split('?')[1]).get('offset'));
+    return { body: { schema_version: 1, items: offset ? [] : [run], total: 25, limit: 25, offset } };
+  };
+  let total = 26;
+  fakeServer({ 'GET /changes': { body: page([]) }, 'GET /baselines': { body: { baselines: {} } }, 'DELETE /runs/r1': () => { total = 25; return { status: 204 }; },
+    'GET /runs': (c) => (total === 26 ? { body: { schema_version: 1, items: [run], total, limit: 25, offset: Number(new URLSearchParams(c.path.split('?')[1]).get('offset')) } } : runs(c)) });
+  open('/history');
+  await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByText('26 to 26 of 26');
+  await userEvent.click(screen.getByRole('button', { name: /^Delete the run/ }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await screen.findByRole('button', { name: /^Delete the run/ })).toBeTruthy();
+  expect(screen.queryByText('No runs yet')).toBeNull();
+});
+
+test('a cut topology does not claim closed ports', async () => {
+  const net = { id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [], endpoints: [], total_devices: 1, total_services: 501, total_endpoints: 0 };
+  fakeServer({ 'GET /topology': { body: { networks: [net] } }, 'GET /services': { body: page([{ ...service, state: 'open' }]) } });
+  open('/topology');
+  const d = await screen.findByRole('button', { name: /10\.0\.0\.5/ });
+  expect(d.textContent).not.toContain('no open port');
+  await userEvent.click(d);
+  expect(await screen.findByText('redis')).toBeTruthy();
+});
+
+test('an approval made before a scan was refused is not repeated', async () => {
+  const calls = fakeServer({ ...scans, 'POST /scans': { status: 429, body: { code: 'busy', error: 'too many jobs' } } });
+  open('/scans');
+  const d = await fillScope();
+  await userEvent.click(within(d).getByRole('checkbox', { name: /I am authorised/ }));
+  await userEvent.click(within(d).getByRole('button', { name: 'Approve and scan' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('too many jobs');
+  await waitFor(() => expect(calls.filter((c) => c.path.startsWith('/approvals?')).length).toBeGreaterThan(1));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sent(calls, 'POST', '/scopes/approve')).toHaveLength(1);
 });
 
 test('a used launch link is explained', async () => {

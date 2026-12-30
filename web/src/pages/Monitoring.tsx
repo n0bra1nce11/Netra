@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { send } from '../api/client';
-import { useAction, useApi } from '../api/hooks';
+import { useAction, useApi, useNow } from '../api/hooks';
 import type { Approval, Schedule, ScheduleEvent } from '../api/types';
 import { Live } from '../app/live';
 import { count, duration, when } from '../components/format';
@@ -11,7 +11,7 @@ import { Button, Confirm, Dialog, Empty, Heading, Input, Loading, Notice, Panel,
 const intervals: [number, string][] = [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [240, '4 hours'], [720, '12 hours'], [1440, '1 day'], [10080, '7 days']];
 
 function Edit({ schedule: s, approvals, onClose, onSaved }: { schedule: Schedule | undefined; approvals: Approval[]; onClose: () => void; onSaved: () => void }) {
-  const [now] = useState(Date.now);
+  const now = useNow();
   const valid = approvals.filter((a) => !a.revoked && new Date(a.expires_at).getTime() > now);
   const [name, setName] = useState(s?.name ?? '');
   const [minutes, setMinutes] = useState(String(s ? Math.round(s.interval_ns / 6e10) : 60));

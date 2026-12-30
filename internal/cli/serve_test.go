@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -274,4 +275,21 @@ func TestNoOverwrite(t *testing.T) {
 		t.Errorf("%d", c)
 	}
 	_ = io.Discard
+}
+
+// The menu entry has no terminal: a click must not end in silence.
+func TestDesktopErrorsAreShown(t *testing.T) {
+	r := newRig(t)
+	var opened []string
+	old, oldStart := openBrowser, startBackground
+	openBrowser = func(target string) error { opened = append(opened, target); return nil }
+	startBackground = func(string, []string) error { return errors.New("<b>port in use") }
+	defer func() { openBrowser, startBackground = old, oldStart }()
+	if code, _, _ := r.run("open", "--desktop"); code == ExitOK || len(opened) != 1 {
+		t.Fatalf("%d %q", code, opened)
+	}
+	b, err := os.ReadFile(strings.TrimPrefix(opened[0], "file://"))
+	if err != nil || !strings.Contains(string(b), "&lt;b&gt;port in use") {
+		t.Errorf("%v %s", err, b)
+	}
 }

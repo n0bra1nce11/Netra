@@ -113,8 +113,14 @@ func (m *Manager) Exchange(token string) (Session, error) {
 	return s, nil
 }
 
-// Validate reports whether the cookie and key belong to one live session.
-func (m *Manager) Validate(cookie, key string) bool {
+// Validate reports whether the cookie and key belong to one live session, and
+// counts as use of it.
+func (m *Manager) Validate(cookie, key string) bool { return m.check(cookie, key, true) }
+
+// Alive is Validate for a page that is merely open.
+func (m *Manager) Alive(cookie, key string) bool { return m.check(cookie, key, false) }
+
+func (m *Manager) check(cookie, key string, use bool) bool {
 	c, ok1 := hash(cookie)
 	k, ok2 := hash(key)
 	m.mu.Lock()
@@ -131,7 +137,9 @@ func (m *Manager) Validate(cookie, key string) bool {
 	if !ok2 || subtle.ConstantTimeCompare(k[:], s.key[:]) != 1 {
 		return false
 	}
-	s.used = now
+	if use {
+		s.used = now
+	}
 	return true
 }
 

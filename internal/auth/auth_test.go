@@ -106,3 +106,21 @@ func TestBounded(t *testing.T) {
 		t.Error("the oldest session should have made room")
 	}
 }
+
+// A page left open keeps its stream, but that is not use.
+func TestStreamDoesNotKeepSessionAlive(t *testing.T) {
+	c := &clock{}
+	m := New(c.now)
+	s, err := m.Exchange(m.Issue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Add(int64(IdleLife) / 2)
+	if !m.Alive(s.Cookie, s.Key) || m.Alive(s.Cookie, "") {
+		t.Error("a live session needs both halves")
+	}
+	c.Add(int64(IdleLife) / 2)
+	if m.Alive(s.Cookie, s.Key) {
+		t.Error("looking kept the session alive")
+	}
+}

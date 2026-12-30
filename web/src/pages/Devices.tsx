@@ -4,7 +4,7 @@ import { useAction, useApi } from '../api/hooks';
 import type { Annotation, Device, Page, Service } from '../api/types';
 import { when } from '../components/format';
 import { Host, Port, ServiceName, State } from '../components/states';
-import { Button, Check, Dialog, Empty, Facts, Heading, Input, Loading, Notice, Pager, Panel, Problem, Search, Table } from '../components/ui';
+import { Button, Check, Dialog, Empty, Facts, Heading, Input, Listing, Notice, Panel, Problem, Search, Table } from '../components/ui';
 
 function identity(d: Device) {
   if (d.superseded) return 'Another device answers at this address now.';
@@ -36,7 +36,7 @@ function Details({ device: d, onClose, onSaved }: { device: Device; onClose: () 
         <h3 className="mb-1">Services</h3>
         <Problem text={services.error} />
         {own.length ? <ul className="divide-y divide-line rounded-lg border border-line">{own.map((s) => <li key={s.id} className="flex items-start justify-between gap-4 px-3 py-2 text-sm"><span className="mono w-20">{s.port}/{s.protocol}</span><span className="flex-1"><ServiceName hint={s.hint} /></span><Port state={s.state} /></li>)}</ul> :
-          <p className="text-sm text-soft">{services.loading ? 'Loading' : 'No open port was found in the ports that were tried.'}</p>}
+          <p className="text-sm text-soft">{services.error ? 'The services could not be loaded.' : services.loading ? 'Loading' : 'No open port was found in the ports that were tried.'}</p>}
       </div>
       {history.data?.entries.length ? <div><h3 className="mb-1">What you recorded</h3><ul className="text-sm text-soft">{history.data.entries.slice(0, 20).map((h, i) => <li key={i}>{when(h.at)}: {h.detail}</li>)}</ul></div> : null}
     </Dialog>
@@ -50,13 +50,11 @@ export function Devices() {
   const list = useApi<Page<Device>>(query('/devices', { search, offset, limit: 50 }));
   return (
     <>
-      <Heading title="Devices" actions={<Search label="Search devices" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Addresses that answered at least once, on every network you scanned.</Heading>
+      <Heading title="Devices" actions={<Search label="Search devices" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Addresses that answered, or that the operating system knew, on every network you scanned.</Heading>
       <Panel>
-        {list.error ? <div className="p-4"><Problem text={list.error} /></div> : !list.data ? <Loading /> : !list.data.items.length ? (
-          search ? <Empty title="Nothing matches">Try a part of an address, a label or a hardware address.</Empty> : <Empty title="No devices yet">They appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>
-        ) : (
-          <>
-            <Table name="Devices" rows={list.data.items} columns={[
+        <Listing list={list} onMove={setOffset} empty={search ? <Empty title="Nothing matches">Try a part of an address, a label or a hardware address.</Empty> : <Empty title="No devices yet">They appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+          {(items) => (
+            <Table name="Devices" rows={items} columns={[
               { head: 'Address', cell: (d) => <span className="mono font-medium">{d.address}</span> },
               { head: 'Label', cell: (d) => <>{d.label || <span className="text-soft">Not named</span>}{d.reviewed && <span className="block text-xs text-soft">Known to you</span>}</> },
               { head: 'State', cell: (d) => d.superseded ? <State look="neutral">Replaced</State> : <Host state={d.state} /> },
@@ -64,9 +62,8 @@ export function Devices() {
               { head: 'Last seen', wide: true, cell: (d) => when(d.last_seen) },
               { head: 'Details', cell: (d) => <Button aria-label={`Details of ${d.address}`} onClick={() => { setShown(d); }}>Details</Button> },
             ]} />
-            <Pager page={list.data} onMove={setOffset} />
-          </>
-        )}
+          )}
+        </Listing>
       </Panel>
       <div className="mt-4"><Notice>A device that does not answer may still be present. Firewalls, sleep and client isolation all look the same from here.</Notice></div>
       {shown && <Details device={shown} onClose={() => { setShown(undefined); }} onSaved={() => { setShown(undefined); list.reload(); }} />}

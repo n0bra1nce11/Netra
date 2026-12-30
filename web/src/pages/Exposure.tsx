@@ -5,7 +5,7 @@ import type { Finding, Page } from '../api/types';
 import { Live } from '../app/live';
 import { when, where } from '../components/format';
 import { confidence, LevelMark, State } from '../components/states';
-import { Button, Empty, Facts, Heading, Loading, Notice, Pager, Panel, Problem, Search } from '../components/ui';
+import { Button, Empty, Facts, Heading, Listing, Notice, Panel, Problem, Search } from '../components/ui';
 
 function Item({ f, onSeen, busy }: { f: Finding; onSeen: () => void; busy: boolean }) {
   return (
@@ -42,9 +42,9 @@ export function Exposure() {
         <Notice>A finding is not a vulnerability, and an empty list does not mean that a network is secure. There is no overall score.</Notice>
         <Problem text={act.error} />
         <Panel title="Findings">
-          {list.error ? <div className="p-4"><Problem text={list.error} /></div> : !list.data ? <Loading /> : !list.data.items.length ? <Empty title={search ? 'Nothing matches' : 'No findings'}>{search ? undefined : 'Findings appear here when a scan observes something its rules point at.'}</Empty> : (
-            <><ul className="divide-y divide-line">{list.data.items.map((f) => <Item key={f.id} f={f} busy={act.busy} onSeen={() => void act.run(async () => { await send('POST', `/findings/${encodeURIComponent(f.id)}/acknowledge`); list.reload(); refresh(); })} />)}</ul><Pager page={list.data} onMove={setOffset} /></>
-          )}
+          <Listing list={list} onMove={setOffset} empty={<Empty title={search ? 'Nothing matches' : 'No findings'}>{search ? undefined : 'Findings appear here when a scan observes something its rules point at.'}</Empty>}>
+            {(items) => <ul className="divide-y divide-line">{items.map((f) => <Item key={f.id} f={f} busy={act.busy} onSeen={() => void act.run(async () => { await send('POST', `/findings/${encodeURIComponent(f.id)}/acknowledge`); list.reload(); refresh(); })} />)}</ul>}
+          </Listing>
         </Panel>
       </div>
     </>

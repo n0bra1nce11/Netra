@@ -22,6 +22,7 @@ import (
 	"github.com/n0bra1nce11/Netra/internal/app"
 	"github.com/n0bra1nce11/Netra/internal/control"
 	"github.com/n0bra1nce11/Netra/internal/platform"
+	"github.com/n0bra1nce11/Netra/internal/sanitize"
 	"github.com/n0bra1nce11/Netra/internal/storage"
 	"github.com/n0bra1nce11/Netra/internal/webui"
 )
@@ -234,10 +235,17 @@ func ensureRunning(c *cobra.Command, port int) (started bool, err error) {
 }
 
 func openCmd() *cobra.Command {
-	var show bool
+	var show, desktop bool
 	var port int
 	c := &cobra.Command{Use: "open", Short: "Open the dashboard, starting Netra in the background if needed", Args: args(cobra.NoArgs),
-		RunE: func(c *cobra.Command, _ []string) error {
+		RunE: func(c *cobra.Command, _ []string) (err error) {
+			if desktop {
+				defer func() {
+					if err != nil {
+						showError(c, err)
+					}
+				}()
+			}
 			started, err := ensureRunning(c, port)
 			if err != nil {
 				return err
@@ -271,7 +279,21 @@ func openCmd() *cobra.Command {
 		}}
 	c.Flags().BoolVar(&show, "print", false, "print the link instead; it works once, within two minutes")
 	c.Flags().IntVar(&port, "port", 0, "port to use if Netra has to be started")
+	c.Flags().BoolVar(&desktop, "desktop", false, "show errors in the browser, for the menu entry, which has no terminal")
 	return c
+}
+
+// showError tells the user in the browser why nothing opened.
+func showError(c *cobra.Command, cause error) {
+	dir, err := stateDir(c)
+	if err != nil || storage.PrivateDir(dir) != nil {
+		return
+	}
+	page := filepath.Join(dir, "open-error.html")
+	doc := `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Netra</title><h1>Netra could not open</h1><p>` + html.EscapeString(sanitize.Terminal(cause.Error())) + `</p></html>`
+	if writeFile(page, []byte(doc), true) == nil {
+		_ = openBrowser("file://" + page) // there is nowhere else to say it
+	}
 }
 
 func stopCmd() *cobra.Command {

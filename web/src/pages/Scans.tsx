@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { send } from '../api/client';
-import { useAction, useApi } from '../api/hooks';
+import { messageOf, useAction, useApi, useNow } from '../api/hooks';
 import type { Approval, HostMapping, Job, NetInterface, Plan, Profile, Scope } from '../api/types';
 import { Live } from '../app/live';
 import { count, duration, when } from '../components/format';
@@ -34,7 +34,7 @@ interface Draft {
   profile: Profile;
 }
 
-function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; onClose: () => void; onDone: () => void }) {
+function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; onClose: () => void; onDone: (problem?: string) => void }) {
   const [agreed, setAgreed] = useState(false);
   const [hours, setHours] = useState('8');
   const [reference, setReference] = useState('');
@@ -43,9 +43,15 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
   const approve = (scan: boolean) =>
     void act.run(async () => {
       const a = await send<Approval>('POST', '/scopes/approve', { ...draft, digest: plan.digest, acknowledgement: { authorized: agreed, reference, valid_for_ns: Number(hours) * 3600e9 } });
-      if (scan) await send<Job>('POST', '/scans', { approval_id: a.id });
+      // The approval stands whatever becomes of the scan, so the form is done.
+      let problem: string | undefined;
+      try {
+        if (scan) await send<Job>('POST', '/scans', { approval_id: a.id });
+      } catch (e) {
+        problem = `The scope is approved, but the scan did not start: ${messageOf(e)}`;
+      }
       refresh();
-      onDone();
+      onDone(problem);
     });
   const e = plan.estimate;
   return (
@@ -119,7 +125,7 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
           <option value="">Choose one</option>
           {interfaces.data?.interfaces.map((i) => <option key={i.name} value={i.name} disabled={!i.scannable}>{i.name} {(i.prefixes ?? []).join(', ')}{i.scannable ? '' : ` – ${i.reason ?? 'cannot be used'}`}</option>)}
         </Select>
-        <Input label="Targets" required value={targets} onChange={(e) => { setTargets(e.target.value); }} placeholder="10.0.0.0/28, 10.0.0.50" hint="Private IPv4 addresses, ranges or networks. Nothing is suggested, so that the scope is yours." />
+        <Input label="Targets" required value={targets} onChange={(e) => { setTargets(e.target.value); }} placeholder="10.0.0.0/28, 10.0.0.50" hint="Private IPv4 addresses or networks such as 10.0.0.0/28. Nothing is suggested, so that the scope is yours." />
         <Select label="Profile" value={chosen?.name ?? ''} onChange={(e) => { setProfile(e.target.value); }} hint={chosen ? `${chosen.description ?? ''}. ${count(chosen.ports.length, 'port')}.` : undefined}>
           {profiles.data?.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
         </Select>
@@ -148,7 +154,7 @@ function Approvals({ version }: { version: number }) {
   const act = useAction();
   const { refresh } = useContext(Live);
   const [revoking, setRevoking] = useState<Approval>();
-  const [now] = useState(Date.now);
+  const now = useNow();
   if (list.error) return <div className="p-4"><Problem text={list.error} /></div>;
   if (!list.data) return <Loading />;
   if (!list.data.approvals.length) return <Empty title="No approvals yet">An approval belongs to one exact plan and one network, and it ends by itself.</Empty>;
@@ -177,15 +183,17 @@ function Approvals({ version }: { version: number }) {
 export function Scans() {
   const [review, setReview] = useState<{ draft: Draft; plan: Plan }>();
   const [version, setVersion] = useState(0);
+  const [problem, setProblem] = useState<string>();
   return (
     <>
       <Heading title="Scans">Choose what to look at, read exactly what would be sent, then approve it.</Heading>
       <Jobs />
       <div className="space-y-5">
-        <Panel title="New scan"><ScopeForm onPreview={(draft, plan) => { setReview({ draft, plan }); }} /></Panel>
+        <Problem text={problem} />
+        <Panel title="New scan"><ScopeForm onPreview={(draft, plan) => { setProblem(undefined); setReview({ draft, plan }); }} /></Panel>
         <Panel title="Approvals"><Approvals version={version} /></Panel>
       </div>
-      {review && <Review {...review} onClose={() => { setReview(undefined); }} onDone={() => { setReview(undefined); setVersion(version + 1); }} />}
+      {review && <Review {...review} onClose={() => { setReview(undefined); }} onDone={(p) => { setReview(undefined); setProblem(p); setVersion(version + 1); }} />}
     </>
   );
 }

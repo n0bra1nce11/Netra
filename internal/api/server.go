@@ -6,6 +6,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,12 +33,12 @@ import (
 )
 
 const (
-	cookieName  = "netra_session"
-	keyHeader   = "X-Netra-Key"
-	maxBody     = 64 << 10
-	maxImport   = 33 << 20 // the importer applies its own, exact limit
-	maxInFlight = 32
-	maxStreams  = 8
+	cookiePrefix = "netra_session_"
+	keyHeader    = "X-Netra-Key"
+	maxBody      = 64 << 10
+	maxImport    = 33 << 20 // the importer applies its own, exact limit
+	maxInFlight  = 32
+	maxStreams   = 8
 )
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " +
@@ -141,14 +143,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-func (s *Server) authorized(r *http.Request) bool {
-	c, err := r.Cookie(cookieName)
-	return err == nil && s.auth.Validate(c.Value, r.Header.Get(keyHeader))
+// cookieName names the cookie that belongs to a key, so that dashboards opened
+// one after the other in a browser do not end each other's sessions. The name
+// says nothing about the key, which is random.
+func cookieName(key string) string {
+	h := sha256.Sum256([]byte(key))
+	return cookiePrefix + hex.EncodeToString(h[:8])
+}
+
+func (s *Server) authorized(r *http.Request, valid func(cookie, key string) bool) bool {
+	key := r.Header.Get(keyHeader)
+	c, err := r.Cookie(cookieName(key))
+	return err == nil && valid(c.Value, key)
 }
 
 func (s *Server) serve(rt route) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !rt.open && !s.authorized(r) {
+		if !rt.open && !s.authorized(r, s.auth.Validate) {
 			fail(w, http.StatusUnauthorized, "session", "There is no valid session. Run: netra open")
 			return
 		}
@@ -221,7 +232,7 @@ func (s *Server) failure(w http.ResponseWriter, r *http.Request, err error) {
 		status, code = http.StatusNotFound, "absent"
 	case errors.Is(err, jobs.ErrBusy):
 		status, code = http.StatusTooManyRequests, "busy"
-	case errors.Is(err, app.ErrOwned), errors.Is(err, jobs.ErrDone), errors.Is(err, compare.ErrIncomparable):
+	case errors.Is(err, app.ErrOwned), errors.Is(err, jobs.ErrDone), errors.Is(err, compare.ErrIncomparable), errors.Is(err, storage.ErrBaseline):
 		status, code = http.StatusConflict, "conflict"
 	case errors.Is(err, storage.ErrFull):
 		status, code = http.StatusInsufficientStorage, "full"
@@ -289,9 +300,6 @@ func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
 		t = "image/svg+xml"
 	}
 	w.Header().Set("Content-Type", t)
-	if strings.HasPrefix(name, "assets/") { // their names change with their content
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }
 

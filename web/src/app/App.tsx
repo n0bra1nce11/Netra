@@ -117,17 +117,23 @@ function Closed({ message }: { message: string | undefined }) {
 }
 
 export function App() {
-  // Both run during the first render: the token must not stay in the address
-  // while anything loads.
-  const [token] = useState(takeToken);
+  // Runs during the first render: the token must not stay in the address while
+  // anything loads.
+  const [token, setToken] = useState(takeToken);
   const [state, setState] = useState<'starting' | 'in' | 'out'>(() => (token ? 'starting' : hasKey() ? 'in' : 'out'));
   const [message, setMessage] = useState<string>();
   useEffect(applyTheme, []);
   useEffect(() => watchSession(() => { setState('out'); }), []);
-  const used = useRef(false);
+  useEffect(() => watchHash(() => { // a launch link pasted into this very page
+    const t = takeToken();
+    if (!t) return;
+    setToken(t);
+    setState('starting');
+  }), []);
+  const used = useRef<string>(undefined);
   useEffect(() => {
-    if (!token || used.current) return;
-    used.current = true; // it works once
+    if (!token || used.current === token) return;
+    used.current = token; // it works once
     login(token).then(
       () => { setState('in'); },
       (e: unknown) => {
@@ -140,4 +146,3 @@ export function App() {
   if (state === 'out') return <Closed message={message} />;
   return <LiveProvider><Shell /></LiveProvider>;
 }
-

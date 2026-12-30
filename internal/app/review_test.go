@@ -26,6 +26,8 @@ import (
 	"github.com/n0bra1nce11/Netra/internal/app"
 	"github.com/n0bra1nce11/Netra/internal/config"
 	"github.com/n0bra1nce11/Netra/internal/model"
+	"github.com/n0bra1nce11/Netra/internal/report"
+	"github.com/n0bra1nce11/Netra/internal/rules"
 	"github.com/n0bra1nce11/Netra/internal/storage"
 	"github.com/n0bra1nce11/Netra/internal/testnet"
 )
@@ -544,5 +546,24 @@ func TestSuggestionsAndTopologyAreWhole(t *testing.T) {
 	n, err := l.Topology(t.Context())
 	if err != nil || len(n) != 1 || n[0].TotalServices != 1 || n[0].TotalEndpoints != 1 || n[0].Identity.Interface != "test0" {
 		t.Errorf("%+v %v", n, err)
+	}
+}
+
+func TestReportHasBaselineDeviations(t *testing.T) {
+	l := newLab(t)
+	a := l.approve(t, []string{"10.77.0.5"}, 18080)
+	base := l.scan(t, a)
+	if err := l.SetBaseline(t.Context(), base.ID); err != nil {
+		t.Fatal(err)
+	}
+	l.page(t, "10.77.0.5:18080", "A")
+	l.scan(t, a)
+	last := l.scan(t, a) // no change since the previous run, but since the baseline
+	r, err := l.BuildReport(t.Context(), []string{last.ID}, report.Disclosure{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(r.Findings, func(f model.Finding) bool { return f.Rule == rules.BaselineRule }) {
+		t.Errorf("%+v", r.Findings)
 	}
 }

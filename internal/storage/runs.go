@@ -282,7 +282,7 @@ func (s *Store) DeleteRun(ctx context.Context, id string) error {
 			return err
 		}
 		if n > 0 {
-			return errors.New("the run is a baseline; choose another baseline first")
+			return ErrBaseline
 		}
 		return affected(tx.ExecContext(ctx, "DELETE FROM runs WHERE id = ?", id))
 	})

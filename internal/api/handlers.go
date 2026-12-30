@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"time"
@@ -114,7 +115,7 @@ func (s *Server) table() []route {
 
 		get("status", func(r *http.Request) (any, error) { return a.Status(r.Context()) }),
 		get("settings", func(*http.Request) (any, error) {
-			return settings{model.SchemaVersion, version.Get(), a.Dir, a.Config.Port, a.Config.Budget, a.Config.MinInterval, a.Adapter()}, nil
+			return settings{model.SchemaVersion, version.Get(), a.Dir, int(netip.MustParseAddrPort(s.opts.Addr).Port()), a.Config.Budget, a.Config.MinInterval, a.Adapter()}, nil
 		}),
 		get("doctor", func(r *http.Request) (any, error) { return list("checks", a.Doctor(r.Context()), nil) }),
 		get("interfaces", func(r *http.Request) (any, error) {
@@ -281,16 +282,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Cookies go to every port of an address, so other local servers can see
 	// this one. That is why the key exists and travels separately.
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: v.Cookie, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(auth.SessionLife.Seconds())})
+	http.SetCookie(w, &http.Cookie{Name: cookieName(v.Key), Value: v.Cookie, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(auth.SessionLife.Seconds())})
 	w.Header().Set("Content-Type", "application/json")
 	fmt.Fprintf(w, `{"schema_version":%d,"key":%q,"expires_at":%q}`, model.SchemaVersion, v.Key, v.Expires.UTC().Format(time.RFC3339))
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(cookieName); err == nil {
+	name := cookieName(r.Header.Get(keyHeader))
+	if c, err := r.Cookie(name); err == nil {
 		s.auth.Revoke(c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: name, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	w.WriteHeader(http.StatusNoContent)
 }
 

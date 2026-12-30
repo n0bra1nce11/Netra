@@ -4,7 +4,7 @@ import { useAction, useApi } from '../api/hooks';
 import type { Page, Service } from '../api/types';
 import { when } from '../components/format';
 import { Port, ServiceName } from '../components/states';
-import { Empty, Heading, Loading, Pager, Panel, Problem, Search, Table } from '../components/ui';
+import { Empty, Heading, Listing, Panel, Problem, Search, Table } from '../components/ui';
 
 export function Services() {
   const [search, setSearch] = useState('');
@@ -16,11 +16,9 @@ export function Services() {
       <Heading title="Services" actions={<Search label="Search services" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Ports that accepted a connection, and what is known about the program behind them.</Heading>
       <div className="mb-3"><Problem text={act.error} /></div>
       <Panel>
-        {list.error ? <div className="p-4"><Problem text={list.error} /></div> : !list.data ? <Loading /> : !list.data.items.length ? (
-          search ? <Empty title="Nothing matches">Try an address, a port as :8080, or a product.</Empty> : <Empty title="No services yet">Open ports appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>
-        ) : (
-          <>
-            <Table name="Services" rows={list.data.items} columns={[
+        <Listing list={list} onMove={setOffset} empty={search ? <Empty title="Nothing matches">Try an address, a port as :8080, or a product.</Empty> : <Empty title="No services yet">Open ports appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+          {(items) => (
+            <Table name="Services" rows={items} columns={[
               { head: 'Address', cell: (s) => <span className="mono font-medium">{s.address}:{s.port}</span> },
               { head: 'Service', cell: (s) => <ServiceName hint={s.hint} /> },
               { head: 'State', cell: (s) => <Port state={s.state} /> },
@@ -31,9 +29,8 @@ export function Services() {
                   onChange={(e) => void act.run(async () => { await send('PUT', `/services/${encodeURIComponent(s.id)}`, { reviewed: e.target.checked }); list.reload(); })} />
               ) },
             ]} />
-            <Pager page={list.data} onMove={setOffset} />
-          </>
-        )}
+          )}
+        </Listing>
       </Panel>
     </>
   );

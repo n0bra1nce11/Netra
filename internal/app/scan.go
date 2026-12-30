@@ -321,6 +321,22 @@ func (a *App) previous(ctx context.Context, run model.Run) (model.Run, error) {
 	return model.Run{}, nil
 }
 
+// deviations lists how a run differs from the baseline the user has set now,
+// if that is an earlier run which can be compared with it.
+func (a *App) deviations(ctx context.Context, run model.Run, obs []model.Observation) ([]model.Change, error) {
+	base, err := a.Store.Baseline(ctx, run.NetworkID)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !base.StartedAt.Before(run.StartedAt) || !base.Coverage.CanCompare(run.Coverage) {
+		return nil, nil
+	}
+	return a.diff(ctx, base, run, obs)
+}
+
 // diff compares a new run with a stored one.
 func (a *App) diff(ctx context.Context, before, run model.Run, obs []model.Observation) ([]model.Change, error) {
 	prior, err := a.Store.Observations(ctx, before.ID)

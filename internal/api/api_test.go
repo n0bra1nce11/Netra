@@ -89,7 +89,7 @@ func (r *rig) raw(method, path string, body any, edit func(*http.Request)) *http
 }
 
 func (r *rig) login(q *http.Request) {
-	q.AddCookie(&http.Cookie{Name: cookieName, Value: r.cookie})
+	q.AddCookie(&http.Cookie{Name: cookieName(r.key), Value: r.cookie})
 	q.Header.Set(keyHeader, r.key)
 }
 
@@ -183,7 +183,7 @@ func TestEveryProtectedEndpoint(t *testing.T) {
 		n++
 		for name, edit := range map[string]func(*http.Request){
 			"nothing":  nil,
-			"cookie":   func(q *http.Request) { q.AddCookie(&http.Cookie{Name: cookieName, Value: r.cookie}) },
+			"cookie":   func(q *http.Request) { q.AddCookie(&http.Cookie{Name: cookieName(r.key), Value: r.cookie}) },
 			"key":      func(q *http.Request) { q.Header.Set(keyHeader, r.key) },
 			"in query": func(q *http.Request) { q.URL.RawQuery = "key=" + r.key + "&cookie=" + r.cookie },
 		} {
@@ -202,7 +202,7 @@ func TestEveryProtectedEndpoint(t *testing.T) {
 
 func TestCookieAloneRejected(t *testing.T) {
 	r := newRig(t)
-	w := r.raw("GET", "/api/v1/devices", nil, func(q *http.Request) { q.AddCookie(&http.Cookie{Name: cookieName, Value: r.cookie}) })
+	w := r.raw("GET", "/api/v1/devices", nil, func(q *http.Request) { q.AddCookie(&http.Cookie{Name: cookieName(r.key), Value: r.cookie}) })
 	if w.Code != 401 {
 		t.Errorf("%d", w.Code)
 	}
@@ -267,7 +267,7 @@ func TestHeaders(t *testing.T) {
 			h.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Errorf("%s: %v", p, h)
 		}
-		if p != "/assets/a.js" && h.Get("Cache-Control") != "no-store" {
+		if h.Get("Cache-Control") != "no-store" {
 			t.Errorf("%s may be cached", p)
 		}
 	}
@@ -490,5 +490,34 @@ func TestSchedulesThroughAPI(t *testing.T) {
 	}
 	if c := r.do("DELETE", "/api/v1/schedules/"+s.ID, nil, nil); c != 204 {
 		t.Error(c)
+	}
+}
+
+// One browser has one set of cookies for all its tabs.
+func TestSecondDashboardKeepsTheFirst(t *testing.T) {
+	r := newRig(t)
+	w := r.raw("POST", "/api/v1/session", map[string]string{"token": r.api.Issue()}, r.login)
+	second := w.Result().Cookies()[0]
+	if second.Name == cookieName(r.key) {
+		t.Fatal("the new cookie replaces the old one")
+	}
+	if w := r.raw("GET", "/api/v1/status", nil, func(q *http.Request) { r.login(q); q.AddCookie(second) }); w.Code != 200 {
+		t.Errorf("the first dashboard was signed out: %d", w.Code)
+	}
+}
+
+func TestBaselineRunIsNotDeleted(t *testing.T) {
+	r := newRig(t)
+	a := r.approve([]string{"10.77.0.5"}, 80)
+	run, err := r.app.RunScan(t.Context(), a.ID, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.app.SetBaseline(t.Context(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	w := r.raw("DELETE", "/api/v1/runs/"+run.ID, nil, r.login)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "baseline") {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }

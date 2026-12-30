@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { download, query } from '../api/client';
 import { useAction, useApi } from '../api/hooks';
 import type { Change, Finding, Observation, Page, Run } from '../api/types';
 import { count, when, where } from '../components/format';
 import { LevelMark, RunState } from '../components/states';
-import { Button, Check, Empty, Heading, Loading, Notice, Pager, Panel, Problem, Select } from '../components/ui';
+import { Button, Check, Empty, Heading, Listing, Notice, Panel, Problem, Select } from '../components/ui';
 
 interface Report {
   minimized?: boolean;
@@ -26,8 +26,13 @@ export function Reports() {
   const [preview, setPreview] = useState<Report>();
   const act = useAction();
   const body = (f: string) => ({ run_ids: chosen, format: f, addresses, names });
-  const change = (f: () => void) => { setPreview(undefined); f(); };
-  const show = () => void act.run(async () => { setPreview(JSON.parse(await (await download('/reports', body('json'))).blob.text()) as Report); });
+  const version = useRef(0); // a preview of an earlier choice must not stand beside the new one
+  const change = (f: () => void) => { version.current++; setPreview(undefined); f(); };
+  const show = () => void act.run(async () => {
+    const asked = version.current;
+    const r = JSON.parse(await (await download('/reports', body('json'))).blob.text()) as Report;
+    if (asked === version.current) setPreview(r);
+  });
   const save = () => void act.run(async () => {
     const { blob, name } = await download('/reports', body(format));
     const a = document.createElement('a');
@@ -41,10 +46,10 @@ export function Reports() {
       <Heading title="Reports">Export the evidence of chosen runs. What is private stays out unless you include it.</Heading>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem]">
         <Panel title="Runs to include" note="Up to 10">
-          {runs.error ? <div className="p-4"><Problem text={runs.error} /></div> : !runs.data ? <Loading /> : !runs.data.items.length ? <Empty title="No runs yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty> : (
-            <>
+          <Listing list={runs} onMove={setOffset} empty={<Empty title="No runs yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+            {(items) => (
               <ul className="divide-y divide-line">
-                {runs.data.items.map((r) => (
+                {items.map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
                     <Check label={`${r.scope_name || r.profile || 'Scan'}, ${when(r.started_at)}`} checked={chosen.includes(r.id)} disabled={chosen.length >= 10 && !chosen.includes(r.id)}
                       onChange={(e) => { change(() => { setChosen(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id)); }); }} />
@@ -52,9 +57,8 @@ export function Reports() {
                   </li>
                 ))}
               </ul>
-              <Pager page={runs.data} onMove={setOffset} />
-            </>
-          )}
+            )}
+          </Listing>
         </Panel>
         <Panel title="Contents">
           <div className="space-y-4 px-4 py-4">

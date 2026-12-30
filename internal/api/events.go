@@ -50,7 +50,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-s.quit.Done():
 			return
 		case <-t.C:
-			if !s.authorized(r) {
+			if !s.authorized(r, s.auth.Alive) {
 				return
 			}
 		case <-changed:
@@ -61,7 +61,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			case <-r.Context().Done():
 				return
 			}
-			if !s.authorized(r) {
+			if !s.authorized(r, s.auth.Alive) {
 				return
 			}
 		}

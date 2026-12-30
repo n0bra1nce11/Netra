@@ -180,3 +180,30 @@ func TestApprovedHostnamesAreMinimized(t *testing.T) {
 		t.Errorf("%s %v", b, err)
 	}
 }
+
+// Identifiers are digests of what they name. Whoever has the rest of the
+// report could try every private address until the digest fits.
+func TestIdentifiersCannotBeReversed(t *testing.T) {
+	r := sample()
+	r.Changes[0].ID, r.Findings[0].ID, r.Findings[0].DeviceID = "c0ffee01", "c0ffee02", "c0ffee03"
+	r.Findings[0].EvidenceIDs = []string{"c0ffee01", "h"}
+	r.Applications[0].Links = []model.ApplicationLink{{EndpointID: "c0ffee04"}}
+	r.Runs[0].NetworkID, r.Runs[0].Coverage.NetworkID, r.Findings[0].NetworkID, r.Changes[0].NetworkID = "c0ffee05", "c0ffee05", "c0ffee05", "c0ffee05"
+	for _, d := range []Disclosure{{}, {Names: true}} {
+		m := Minimize(r, d)
+		if out := render(t, JSON, m); strings.Contains(out, "c0ffee") {
+			t.Errorf("%+v: a digest is in the report", d)
+		}
+		if e := m.Findings[0].EvidenceIDs; m.Changes[0].ID == "" || e[0] != m.Changes[0].ID || e[1] != m.Observations[0].ID {
+			t.Errorf("the evidence lost its references: %v", e)
+		}
+	}
+}
+
+func TestIssuerCannotNameTheHost(t *testing.T) {
+	r := sample()
+	r.Observations[2].Web.Certificate = &model.Certificate{Subject: "nas01.corp.example", Issuer: "nas01.corp.example"}
+	if out := render(t, JSON, Minimize(r, Disclosure{Names: true})); strings.Contains(out, "nas01") {
+		t.Error("the issuer of a self-signed certificate is its host")
+	}
+}

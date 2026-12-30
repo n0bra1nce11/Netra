@@ -27,6 +27,7 @@ import (
 // Errors callers distinguish.
 var (
 	ErrNotFound = errors.New("not found")
+	ErrBaseline = errors.New("the run is a baseline; choose another baseline or remove it first")
 	ErrInUse    = errors.New("the database is in use by another Netra process")
 	ErrFull     = errors.New("the storage limit is reached; delete old runs or raise max_database_bytes")
 )

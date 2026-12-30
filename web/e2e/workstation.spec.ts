@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import axe from 'axe-core';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -292,7 +292,9 @@ test('the page works with the keyboard alone', async () => {
 });
 
 test('stop ends the process, and nothing starts it again', async () => {
+  const { pid } = status();
   expect(netra('stop')).toContain('stopped');
+  await expect.poll(() => { try { return readlinkSync(`/proc/${pid}/exe`); } catch { return 'gone'; } }, { timeout: 1000 }).toBe('gone');
   await expect(page.getByText(/Netra does not answer/).first()).toBeVisible({ timeout: 45_000 });
   expect(netra('stop')).toContain('not running');
 });
@@ -300,6 +302,22 @@ test('stop ends the process, and nothing starts it again', async () => {
 test('the page had no errors and asked nobody else', () => {
   expect(outside.filter((u) => !u.startsWith('http://10.77.0.5:18080/'))).toEqual([]);
   expect(problems.filter((p) => !/ERR_CONNECTION_REFUSED|ERR_INCOMPLETE_CHUNKED|ERR_EMPTY_RESPONSE|401/.test(p))).toEqual([]);
+});
+
+test('a program the user put there is neither run nor removed', () => {
+  const mine = '#!/bin/sh\ntouch "$HOME/ran"\n';
+  const original = readFileSync(program);
+  writeFileSync(program + '.new', mine);
+  renameSync(program + '.new', program);
+  expect(() => install(join(repo, 'bin/netra'))).toThrow(/not from this script/);
+  expect(install('--uninstall')).toContain('was left');
+  expect(readFileSync(program, 'utf8')).toBe(mine);
+  expect(existsSync(join(home, 'ran'))).toBe(false);
+  expect(existsSync(desktop)).toBe(false);
+  rmSync(program);
+  install(join(repo, 'bin/netra'));
+  expect(readFileSync(program).equals(original)).toBe(true);
+  install(join(repo, 'bin/netra')); // an update replaces its own files
 });
 
 test('uninstalling removes the program and keeps the data', () => {

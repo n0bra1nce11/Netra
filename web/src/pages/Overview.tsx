@@ -67,16 +67,16 @@ export function Overview() {
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <Panel title="Worth a look" actions={<a href="#/exposure" className="text-sm font-medium text-accent underline">All findings</a>}>
-            {findings.loading && !findings.data ? <Loading /> : fresh.length === 0 ? <Empty title="No findings">Findings point at things a person should look at. They are not a security verdict.</Empty> :
+            {findings.error ? <div className="p-4"><Problem text={findings.error} /></div> : !findings.data ? <Loading /> : fresh.length === 0 ? <Empty title="No findings">Findings point at things a person should look at. They are not a security verdict.</Empty> :
               <Rows items={fresh} row={(f) => <><span className="min-w-0 break-words"><span className="font-medium">{f.title}</span> <span className="mono text-soft">{where(f)}</span></span><LevelMark level={f.level} /></>} />}
           </Panel>
           <Panel title="Latest changes" actions={<a href="#/history" className="text-sm font-medium text-accent underline">History</a>}>
-            {changes.loading && !changes.data ? <Loading /> : !changes.data?.items.length ? <Empty title="No changes">Changes appear after the second scan of the same scope.</Empty> :
+            {changes.error ? <div className="p-4"><Problem text={changes.error} /></div> : !changes.data ? <Loading /> : !changes.data.items.length ? <Empty title="No changes">Changes appear after the second scan of the same scope.</Empty> :
               <Rows items={changes.data.items} row={(c) => <><span className="mono min-w-0 break-words">{where(c)}</span><span className="flex gap-3 text-soft"><Kind kind={c.kind} /><span>{when(c.detected_at)}</span></span></>} />}
           </Panel>
         </div>
         <Panel title="Latest runs">
-          {runs.loading && !runs.data ? <Loading /> : <Rows items={runs.data?.items ?? []} row={(r) => <><span className="font-medium">{r.scope_name || r.profile || 'Scan'} <span className="font-normal text-soft">{when(r.started_at)}</span></span><span className="flex gap-4"><span className="text-soft">{r.coverage.attempted} of {r.coverage.planned} attempts</span><RunState state={r.state} /></span></>} />}
+          {!runs.data ? !runs.error && <Loading /> : <Rows items={runs.data.items} row={(r) => <><span className="font-medium">{r.scope_name || r.profile || 'Scan'} <span className="font-normal text-soft">{when(r.started_at)}</span></span><span className="flex gap-4"><span className="text-soft">{r.coverage.attempted} of {r.coverage.planned} attempts</span><RunState state={r.state} /></span></>} />}
         </Panel>
       </div>
     </>

@@ -4,7 +4,7 @@ import { useAction, useApi } from '../api/hooks';
 import type { Change, Observation, Page, Run } from '../api/types';
 import { count, when, where } from '../components/format';
 import { confidence, Host, Kind, RunState } from '../components/states';
-import { Button, Confirm, Dialog, Empty, Facts, Heading, Loading, Notice, Pager, Panel, Problem, Select, Table } from '../components/ui';
+import { Button, Confirm, Dialog, Empty, Facts, Heading, Listing, Loading, Notice, Panel, Problem, Select, Table } from '../components/ui';
 
 const nameOf = (r: Run) => r.scope_name || r.profile || 'Scan';
 
@@ -59,6 +59,8 @@ function Compare({ runs }: { runs: Run[] }) {
   const [after, setAfter] = useState('');
   const [out, setOut] = useState<Change[]>();
   const act = useAction();
+  const time = (id: string) => runs.find((r) => r.id === id)?.started_at ?? '';
+  const swapped = before !== '' && after !== '' && time(before) > time(after);
   const options = <><option value="">Choose a run</option>{runs.map((r) => <option key={r.id} value={r.id}>{when(r.started_at)}, {nameOf(r)}</option>)}</>;
   const go = () => void act.run(async () => {
     setOut(undefined);
@@ -67,10 +69,11 @@ function Compare({ runs }: { runs: Run[] }) {
   return (
     <>
       <div className="grid items-end gap-3 px-4 py-4 md:grid-cols-[1fr_1fr_auto]">
-        <Select label="Earlier run" value={before} onChange={(e) => { setBefore(e.target.value); }}>{options}</Select>
-        <Select label="Later run" value={after} onChange={(e) => { setAfter(e.target.value); }}>{options}</Select>
-        <Button disabled={!before || !after || before === after || act.busy} onClick={go}>Compare</Button>
+        <Select label="Earlier run" value={before} onChange={(e) => { setBefore(e.target.value); setOut(undefined); }}>{options}</Select>
+        <Select label="Later run" value={after} onChange={(e) => { setAfter(e.target.value); setOut(undefined); }}>{options}</Select>
+        <Button disabled={!before || !after || before === after || swapped || act.busy} onClick={go}>Compare</Button>
       </div>
+      {swapped && <p className="px-4 pb-4 text-sm">The earlier run started after the later one. Choose them the other way round.</p>}
       {act.error && <div className="px-4 pb-4"><Problem text={act.error} /></div>}
       {out && (out.length ? <ChangeTable changes={out} /> : <Empty title="No differences">In what both runs looked at, nothing differs.</Empty>)}
     </>
@@ -107,14 +110,14 @@ export function History() {
         {!removing && <Problem text={act.error} />}
         {imported && <Notice>Imported {count(imported.observations, 'observation')}. They stay separate from live results.{imported.coverage.reason ? ` Note: ${imported.coverage.reason}.` : ''}</Notice>}
         <Panel title="Changes">
-          {changes.error ? <div className="p-4"><Problem text={changes.error} /></div> : !changes.data ? <Loading /> : !changes.data.items.length ? <Empty title="No changes yet">Scan the same scope again to see what changed.</Empty> : (
-            <><ChangeTable changes={changes.data.items} onSeen={(c) => void act.run(async () => { await send('POST', `/changes/${encodeURIComponent(c.id)}/acknowledge`); changes.reload(); })} /><Pager page={changes.data} onMove={setOffset} /></>
-          )}
+          <Listing list={changes} onMove={setOffset} empty={<Empty title="No changes yet">Scan the same scope again to see what changed.</Empty>}>
+            {(items) => <ChangeTable changes={items} onSeen={(c) => void act.run(async () => { await send('POST', `/changes/${encodeURIComponent(c.id)}/acknowledge`); changes.reload(); })} />}
+          </Listing>
         </Panel>
         <Panel title="Runs" note="A baseline is the run you accept as normal. Later differences from it become findings.">
-          {runs.error ? <div className="p-4"><Problem text={runs.error} /></div> : !runs.data ? <Loading /> : !runs.data.items.length ? <Empty title="No runs yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty> : (
-            <>
-              <Table name="Runs" rows={runs.data.items} columns={[
+          <Listing list={runs} onMove={setRunOffset} empty={<Empty title="No runs yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+            {(items) => (
+              <Table name="Runs" rows={items} columns={[
                 { head: 'Run', cell: (r) => <><span className="font-medium">{nameOf(r)}</span><span className="block text-xs text-soft">{when(r.started_at)}{r.source === 'import' ? ', imported' : ''}{isBase(r) ? ', baseline' : ''}</span></> },
                 { head: 'State', cell: (r) => <RunState state={r.state} /> },
                 { head: 'Coverage', wide: true, cell: (r) => `${r.coverage.attempted} of ${r.coverage.planned} attempts` },
@@ -123,12 +126,11 @@ export function History() {
                   <span className="flex flex-wrap gap-2">
                     <Button aria-label={`Details of the run ${when(r.started_at)}`} onClick={() => { setShown(r.id); }}>Details</Button>
                     {r.source === 'native' && <Button disabled={act.busy} aria-label={`${isBase(r) ? 'Remove baseline' : 'Use as baseline'}: run ${when(r.started_at)}`} onClick={() => { toggle(r); }}>{isBase(r) ? 'Remove baseline' : 'Use as baseline'}</Button>}
-                    <Button aria-label={`Delete the run ${when(r.started_at)}`} onClick={() => { act.clear(); setRemoving(r); }}>Delete</Button>
+                    <Button aria-label={`Delete the run ${when(r.started_at)}`} disabled={isBase(r)} title={isBase(r) ? 'Remove the baseline first' : undefined} onClick={() => { act.clear(); setRemoving(r); }}>Delete</Button>
                   </span>) },
               ]} />
-              <Pager page={runs.data} onMove={setRunOffset} />
-            </>
-          )}
+            )}
+          </Listing>
         </Panel>
         {(runs.data?.items.length ?? 0) > 1 && <Panel title="Compare two runs"><Compare runs={runs.data?.items ?? []} /></Panel>}
       </div>

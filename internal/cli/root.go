@@ -111,7 +111,7 @@ func versionCmd() *cobra.Command {
 			if wantJSON(c) {
 				return writeJSON(c.OutOrStdout(), v)
 			}
-			_, err := fmt.Fprintf(c.OutOrStdout(), "netra %s (%s, %s, %s)\n", v.Version, v.Commit, v.Go, v.Platform)
+			_, err := fmt.Fprintf(c.OutOrStdout(), "netra %s (%s%s, %s, %s)\n", v.Version, v.Commit, map[bool]string{true: " with changes"}[v.Modified], v.Go, v.Platform)
 			return err
 		}}
 }

@@ -4,7 +4,7 @@ import { useAction, useApi } from '../api/hooks';
 import type { Annotation, Application, Endpoint, Page, Suggestion } from '../api/types';
 import { count, safeUrl, when } from '../components/format';
 import { Port, State } from '../components/states';
-import { Area, Button, Check, Confirm, Dialog, Empty, Facts, Heading, Input, Loading, Notice, Pager, Panel, Problem, Search, Select, Table } from '../components/ui';
+import { Area, Button, Check, Confirm, Dialog, Empty, Facts, Heading, Input, Listing, Notice, Panel, Problem, Search, Select, Table } from '../components/ui';
 
 type Links = Record<string, { app: Application; environment: string; stale: boolean }[]>;
 
@@ -105,6 +105,8 @@ export function Applications() {
   const [assigning, setAssigning] = useState<Endpoint[]>();
   const [opening, setOpening] = useState<Endpoint>();
   const act = useAction();
+  // Without every application at hand, a missing link proves nothing.
+  const complete = everyApp.data !== undefined && everyApp.data.total <= everyApp.data.items.length;
   const links = linksOf(everyApp.data?.items ?? []);
   const known = new Map(ends.data?.items.map((e) => [e.id, e]));
   const reload = () => { apps.reload(); everyApp.reload(); ends.reload(); hints.reload(); };
@@ -116,8 +118,8 @@ export function Applications() {
       </Heading>
       <div className="space-y-5">
         <Panel title="Directory">
-          {apps.error ? <div className="p-4"><Problem text={apps.error} /></div> : !apps.data ? <Loading /> : !sorted.length ? <Empty title={search ? 'No application matches' : 'No applications yet'}>{search ? undefined : 'Add one, then assign the web endpoints that belong to it. Netra never groups them by itself.'}</Empty> : (
-            <>
+          <Listing list={apps} onMove={setAppOffset} empty={<Empty title={search ? 'No application matches' : 'No applications yet'}>{search ? undefined : 'Add one, then assign the web endpoints that belong to it. Netra never groups them by itself.'}</Empty>}>
+            {() => (
               <Table name="Directory" rows={sorted} columns={[
                 { head: 'Name', cell: (a) => <><span className="font-medium">{a.name}</span>{a.bookmarked && <span className="text-xs text-soft"> (bookmarked)</span>}{a.description && <span className="block text-xs text-soft">{a.description}</span>}</> },
                 { head: 'Owner', cell: (a) => [a.owner, a.team].filter(Boolean).join(', ') || <span className="text-soft">Not recorded</span> },
@@ -125,23 +127,21 @@ export function Applications() {
                 { head: 'Endpoints', cell: (a) => <>{count(a.links.length, 'endpoint')}{a.links.some((l) => l.needs_confirmation) && <span className="block"><State look="warning">Confirm again</State></span>}</> },
                 { head: 'Actions', cell: (a) => <span className="flex flex-wrap gap-2"><Button aria-label={`Edit ${a.name}`} onClick={() => { setEditing({ app: a }); }}>Edit</Button><Button aria-label={`Delete ${a.name}`} onClick={() => { act.clear(); setRemoving(a); }}>Delete</Button></span> },
               ]} />
-              <Pager page={apps.data} onMove={setAppOffset} />
-            </>
-          )}
+            )}
+          </Listing>
         </Panel>
         <Panel title="Web endpoints" note="Root pages that answered a scan. Titles are what the pages say about themselves.">
-          {ends.error ? <div className="p-4"><Problem text={ends.error} /></div> : !ends.data ? <Loading /> : !ends.data.items.length ? <Empty title={search ? 'No endpoint matches' : 'No web endpoints yet'}>{search ? undefined : <>They appear here after a scan finds web servers. <a className="text-accent underline" href="#/scans">Prepare a scan</a></>}</Empty> : (
-            <>
-              <Table name="Web endpoints" rows={ends.data.items} columns={[
+          <Listing list={ends} onMove={setOffset} empty={<Empty title={search ? 'No endpoint matches' : 'No web endpoints yet'}>{search ? undefined : <>They appear here after a scan finds web servers. <a className="text-accent underline" href="#/scans">Prepare a scan</a></>}</Empty>}>
+            {(items) => (
+              <Table name="Web endpoints" rows={items} columns={[
                 { head: 'Endpoint', cell: (e) => <><span className="font-medium">{e.web.title || 'No title'}</span><span className="mono block text-xs break-all text-soft">{e.url}</span></> },
                 { head: 'State', cell: (e) => <Port state={e.state} /> },
-                { head: 'Application', cell: (e) => links[e.id]?.map((l) => <span key={l.app.id} className="block">{l.app.name}{l.environment && <span className="text-soft">, {l.environment}</span>}{l.stale && <State look="warning" title="Another device answers at this address since you assigned it.">Confirm again</State>}</span>) ?? <span className="text-soft">Not assigned</span> },
+                { head: 'Application', cell: (e) => links[e.id]?.map((l) => <span key={l.app.id} className="block">{l.app.name}{l.environment && <span className="text-soft">, {l.environment}</span>}{l.stale && <State look="warning" title="Another device answers at this address since you assigned it.">Confirm again</State>}</span>) ?? <span className="text-soft">{complete ? 'Not assigned' : 'Not known here'}</span> },
                 { head: 'Last seen', wide: true, cell: (e) => when(e.last_seen) },
                 { head: 'Actions', cell: (e) => <span className="flex flex-wrap gap-2"><Button aria-label={safeUrl(e) ? `Open ${e.url}` : `Details of ${e.url}`} onClick={() => { setOpening(e); }}>{safeUrl(e) ? 'Open' : 'Details'}</Button><Button aria-label={`Assign ${e.url}`} onClick={() => { setAssigning([e]); }}>Assign</Button></span> },
               ]} />
-              <Pager page={ends.data} onMove={setOffset} />
-            </>
-          )}
+            )}
+          </Listing>
         </Panel>
         {hints.data?.suggestions.length ? (
           <Panel title="Endpoints that may belong together" note="Guesses from equal names, titles and certificates. Nothing is assigned until you do it.">

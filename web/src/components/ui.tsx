@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react';
+import type { Loaded } from '../api/hooks';
 import type { Page } from '../api/types';
 
 type Tone = 'main' | 'plain' | 'danger';
@@ -201,6 +202,21 @@ export function Pager({ page, onMove }: { page: Page<unknown>; onMove: (offset: 
       </span>
     </div>
   );
+}
+
+/** One page of a list, or why there is none. When deletions empty the last
+ * page, it moves to the one that is the last now. */
+export function Listing<T>({ list, empty, onMove, children }: { list: Loaded<Page<T>>; empty: ReactNode; onMove: (offset: number) => void; children: (items: T[]) => ReactNode }) {
+  const p = list.data;
+  const last = p && p.items.length === 0 && p.offset > 0 ? Math.max(0, Math.floor((p.total - 1) / p.limit) * p.limit) : undefined;
+  useEffect(() => {
+    if (last !== undefined) onMove(last);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new page can call for a move
+  }, [last]);
+  if (list.error) return <div className="p-4"><Problem text={list.error} /></div>;
+  if (!p || last !== undefined) return <Loading />;
+  if (!p.items.length) return empty;
+  return <>{children(p.items)}<Pager page={p} onMove={onMove} /></>;
 }
 
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {

@@ -4,6 +4,16 @@ import { Live } from '../app/live';
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
+/** The time, kept current enough to see an approval end. */
+export function useNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => { setNow(Date.now()); }, 15000);
+    return () => { clearInterval(t); };
+  }, []);
+  return now;
+}
+
 interface Got<T> {
   path: string;
   data?: T;

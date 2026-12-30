@@ -52,7 +52,11 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 			return r, err
 		}
 		r.Changes = append(r.Changes, ch...)
-		for _, f := range rules.Evaluate(ctx, rules.Input{Run: run, Observations: obs, Changes: ch}) {
+		deviations, err := a.deviations(ctx, run, obs)
+		if err != nil {
+			return r, err
+		}
+		for _, f := range rules.Evaluate(ctx, rules.Input{Run: run, Observations: obs, Changes: ch, Baseline: deviations}) {
 			old, err := a.Store.Finding(ctx, f.ID)
 			if err == nil {
 				f.Acknowledged, f.Occurrences = old.Acknowledged && old.Evidence == f.Evidence && old.Level == f.Level, old.Occurrences

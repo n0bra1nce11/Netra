@@ -138,6 +138,14 @@ func Minimize(in model.Report, d Disclosure) model.Report {
 	alias := map[string]string{}
 	var known []string
 	count := map[string]int{}
+	// Identifiers are digests of addresses among other things, and there are
+	// few enough private addresses to try them all. References stay intact.
+	number := func(kind, id string) {
+		if id = strings.ToLower(id); id != "" && alias[id] == "" {
+			count[kind]++
+			alias[id] = kind + "-" + strconv.Itoa(count[kind])
+		}
+	}
 	learn := func(kind, s string) {
 		s = strings.ToLower(s)
 		if s == "" || alias[s] != "" {
@@ -169,7 +177,7 @@ func Minimize(in model.Report, d Disclosure) model.Report {
 				for _, n := range c.Names {
 					learn("name", n)
 				}
-				c.Names, c.Subject, c.Fingerprint = nil, "", ""
+				c.Names, c.Subject, c.Issuer, c.Fingerprint = nil, "", "", "" // the issuer may be the host itself
 			}
 		}
 	}
@@ -180,6 +188,22 @@ func Minimize(in model.Report, d Disclosure) model.Report {
 	for _, c := range r.Changes {
 		learn("host", c.Address)
 		learn("name", c.Hostname)
+	}
+	for _, o := range r.Observations {
+		number("observation", o.ID)
+	}
+	for _, c := range r.Changes {
+		number("change", c.ID)
+	}
+	for _, f := range r.Findings {
+		number("finding", f.ID)
+		number("device", f.DeviceID)
+		learn("network", f.NetworkID)
+	}
+	for _, a := range r.Applications {
+		for _, l := range a.Links {
+			number("endpoint", l.EndpointID)
+		}
 	}
 	// Longer names first, so that one is not replaced as a part of another.
 	slices.SortFunc(known, func(a, b string) int { return len(b) - len(a) })
