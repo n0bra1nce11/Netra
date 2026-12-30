@@ -17,7 +17,7 @@ import (
 const MaxField = 256
 
 // Mark replaces removed text.
-const Mark = "[redacted]"
+const Mark = model.RedactionMark
 
 // allowed lists the metadata Netra keeps. Everything else is dropped.
 var allowed = map[string]bool{
