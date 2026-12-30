@@ -287,3 +287,8 @@ func (s *Store) write(ctx context.Context, query string, args ...any) error {
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error { _, err := tx.ExecContext(ctx, query, args...); return err })
 }
+
+// LatestRuns returns the newest live run of every network.
+func (s *Store) LatestRuns(ctx context.Context) ([]model.Run, error) {
+	return many[model.Run](ctx, s, `SELECT doc FROM (SELECT doc, max(started_at) AS at FROM runs WHERE source = 'native' GROUP BY network_id) ORDER BY at DESC LIMIT 50`)
+}

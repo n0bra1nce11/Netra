@@ -1,0 +1,261 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/n0bra1nce11/Netra/internal/model"
+	"github.com/n0bra1nce11/Netra/internal/registry"
+	"github.com/n0bra1nce11/Netra/internal/storage"
+)
+
+// InputError marks text or values the user has to correct.
+type InputError struct{ msg string }
+
+func (e *InputError) Error() string { return e.msg }
+
+func inputf(format string, a ...any) error { return &InputError{fmt.Sprintf(format, a...)} }
+
+// clean checks a line of text the user entered.
+func clean(name, s string, limit int, empty bool) (string, error) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "" && !empty:
+		return s, inputf("the %s is missing", name)
+	case len(s) > limit:
+		return s, inputf("the %s is longer than %d bytes", name, limit)
+	case !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }):
+		return s, inputf("the %s has characters that cannot be shown", name)
+	}
+	return s, nil
+}
+
+// Runs lists runs.
+func (a *App) Runs(ctx context.Context, q model.Query) (model.Page[model.Run], error) {
+	return a.Store.Runs(ctx, q)
+}
+
+// Run returns one run.
+func (a *App) Run(ctx context.Context, id string) (model.Run, error) { return a.Store.Run(ctx, id) }
+
+// Observations returns the evidence of a run.
+func (a *App) Observations(ctx context.Context, runID string) ([]model.Observation, error) {
+	return a.Store.Observations(ctx, runID)
+}
+
+// DeleteRun removes a run and its evidence.
+func (a *App) DeleteRun(ctx context.Context, id string) error { return a.Store.DeleteRun(ctx, id) }
+
+// Prune removes runs older than age.
+func (a *App) Prune(ctx context.Context, age time.Duration) (int, error) {
+	if age < 24*time.Hour {
+		return 0, inputf("the age must be at least one day")
+	}
+	return a.Store.DeleteRunsBefore(ctx, a.Now().Add(-age))
+}
+
+// SetBaseline makes a run the reference of its network.
+func (a *App) SetBaseline(ctx context.Context, runID string) error {
+	return a.Store.SetBaseline(ctx, runID)
+}
+
+// Devices lists devices.
+func (a *App) Devices(ctx context.Context, q model.Query) (model.Page[model.Device], error) {
+	return a.Store.Devices(ctx, q)
+}
+
+// Services lists services.
+func (a *App) Services(ctx context.Context, q model.Query) (model.Page[model.Service], error) {
+	return a.Store.Services(ctx, q)
+}
+
+// Endpoints lists web endpoints.
+func (a *App) Endpoints(ctx context.Context, q model.Query) (model.Page[model.Endpoint], error) {
+	return a.Store.Endpoints(ctx, q)
+}
+
+// Applications lists applications.
+func (a *App) Applications(ctx context.Context, q model.Query) (model.Page[model.Application], error) {
+	return a.Store.Applications(ctx, q)
+}
+
+// Application returns one application.
+func (a *App) Application(ctx context.Context, id string) (model.Application, error) {
+	return a.Store.Application(ctx, id)
+}
+
+// Changes lists changes.
+func (a *App) Changes(ctx context.Context, q model.Query) (model.Page[model.Change], error) {
+	return a.Store.Changes(ctx, q)
+}
+
+// Findings lists findings.
+func (a *App) Findings(ctx context.Context, q model.Query) (model.Page[model.Finding], error) {
+	return a.Store.Findings(ctx, q)
+}
+
+// Acknowledge marks a change or finding as seen.
+func (a *App) Acknowledge(ctx context.Context, kind, id string) error {
+	return a.Store.Acknowledge(ctx, kind, id)
+}
+
+// AnnotateDevice stores the user's label and review mark. It waits for a scan
+// being stored, which would otherwise write the old label back.
+func (a *App) AnnotateDevice(ctx context.Context, id, label string, reviewed bool) error {
+	label, err := clean("label", label, 100, true)
+	if err != nil {
+		return err
+	}
+	a.inventory.Lock()
+	defer a.inventory.Unlock()
+	return a.Store.AnnotateDevice(ctx, id, label, reviewed, a.Now().UTC())
+}
+
+// ReviewService stores the user's review mark.
+func (a *App) ReviewService(ctx context.Context, id string, reviewed bool) error {
+	a.inventory.Lock()
+	defer a.inventory.Unlock()
+	return a.Store.ReviewService(ctx, id, reviewed, a.Now().UTC())
+}
+
+// SaveApplication creates or changes an application record.
+func (a *App) SaveApplication(ctx context.Context, x model.Application) (model.Application, error) {
+	var err error
+	for _, f := range []struct {
+		name  string
+		v     *string
+		limit int
+		empty bool
+	}{{"name", &x.Name, 100, false}, {"description", &x.Description, 1000, true}, {"owner", &x.Owner, 100, true}, {"team", &x.Team, 100, true}} {
+		if *f.v, err = clean(f.name, *f.v, f.limit, f.empty); err != nil {
+			return x, err
+		}
+	}
+	if len(x.Tags) > 20 {
+		return x, inputf("an application can have at most 20 tags")
+	}
+	tags := []string{}
+	for _, t := range x.Tags {
+		if t, err = clean("tag", t, 50, false); err != nil {
+			return x, err
+		}
+		tags = append(tags, t)
+	}
+	slices.Sort(tags)
+	x.Tags = slices.Compact(tags)
+	now := a.Now().UTC()
+	if x.ID == "" {
+		x.ID, x.CreatedAt = newID(), now
+	} else {
+		old, err := a.Store.Application(ctx, x.ID)
+		if err != nil {
+			return x, err
+		}
+		x.CreatedAt = old.CreatedAt
+	}
+	x.UpdatedAt = now
+	if err := a.Store.UpsertApplication(ctx, x); err != nil {
+		return x, err
+	}
+	return a.Store.Application(ctx, x.ID)
+}
+
+// DeleteApplication removes an application record, not its endpoints.
+func (a *App) DeleteApplication(ctx context.Context, id string) error {
+	return a.Store.DeleteApplication(ctx, id, a.Now().UTC())
+}
+
+// Link records that an endpoint belongs to an application.
+func (a *App) Link(ctx context.Context, appID, endpointID, environment string) error {
+	environment, err := clean("environment", environment, 50, true)
+	if err != nil {
+		return err
+	}
+	return a.Store.Link(ctx, appID, endpointID, environment, a.Now().UTC())
+}
+
+// Unlink removes such a record.
+func (a *App) Unlink(ctx context.Context, appID, endpointID string) error {
+	return a.Store.Unlink(ctx, appID, endpointID, a.Now().UTC())
+}
+
+// History returns what the user recorded about a subject, such as
+// "application:ID".
+func (a *App) History(ctx context.Context, subject string) ([]model.Annotation, error) {
+	return a.Store.Annotations(ctx, subject)
+}
+
+// Suggestions names endpoints that may belong together and are not in the
+// same application already.
+func (a *App) Suggestions(ctx context.Context) ([]model.LinkSuggestion, error) {
+	ends, err := a.Store.Endpoints(ctx, model.Query{Limit: model.MaxPage})
+	if err != nil {
+		return nil, err
+	}
+	apps, err := a.Store.Applications(ctx, model.Query{Limit: model.MaxPage})
+	if err != nil {
+		return nil, err
+	}
+	out := []model.LinkSuggestion{}
+	for _, s := range registry.SuggestLinks(ends.Items) {
+		together := slices.ContainsFunc(apps.Items, func(x model.Application) bool {
+			return !slices.ContainsFunc(s.EndpointIDs, func(id string) bool {
+				return !slices.ContainsFunc(x.Links, func(l model.ApplicationLink) bool { return l.EndpointID == id })
+			})
+		})
+		if !together {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// TopologyNetwork is one network with what was observed in it. The relations
+// are logical: which address was seen through which interface, and what
+// answered there. They say nothing about cables or switches.
+type TopologyNetwork struct {
+	ID        string                `json:"id"`
+	Identity  model.NetworkIdentity `json:"identity"`
+	LastRunAt time.Time             `json:"last_run_at"`
+	Devices   []model.Device        `json:"devices"`
+	Services  []model.Service       `json:"services"`
+	Endpoints []model.Endpoint      `json:"endpoints"`
+	Total     int                   `json:"total_devices"`
+}
+
+// Topology returns the logical structure of every scanned network.
+func (a *App) Topology(ctx context.Context) ([]TopologyNetwork, error) {
+	runs, err := a.Store.LatestRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []TopologyNetwork{}
+	for _, r := range runs {
+		q := model.Query{NetworkID: r.NetworkID, Limit: model.MaxPage}
+		d, err := a.Store.Devices(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		s, err := a.Store.Services(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		e, err := a.Store.Endpoints(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TopologyNetwork{r.NetworkID, r.Network, r.StartedAt, d.Items, s.Items, e.Items, d.Total})
+	}
+	return out, nil
+}
+
+// Usage reports on storage.
+func (a *App) Usage(ctx context.Context) (storage.Usage, error) { return a.Store.Usage(ctx) }
+
+// Backup writes a copy of the database to a new file.
+func (a *App) Backup(ctx context.Context, path string) error { return a.Store.Backup(ctx, path) }

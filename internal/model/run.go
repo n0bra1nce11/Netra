@@ -105,13 +105,15 @@ type Run struct {
 	StartedAt     time.Time `json:"started_at"`
 	FinishedAt    time.Time `json:"finished_at"`
 	NetworkID     string    `json:"network_id"`
-	ScopeName     string    `json:"scope_name,omitempty"`
-	Profile       string    `json:"profile,omitempty"`
-	ApprovalID    string    `json:"approval_id,omitempty"`
-	ScheduleID    string    `json:"schedule_id,omitempty"`
-	Error         string    `json:"error,omitempty"`
-	Observations  int       `json:"observations"`
-	Coverage      Coverage  `json:"coverage"`
+	// Network is what the network looked like from here.
+	Network      NetworkIdentity `json:"network"`
+	ScopeName    string          `json:"scope_name,omitempty"`
+	Profile      string          `json:"profile,omitempty"`
+	ApprovalID   string          `json:"approval_id,omitempty"`
+	ScheduleID   string          `json:"schedule_id,omitempty"`
+	Error        string          `json:"error,omitempty"`
+	Observations int             `json:"observations"`
+	Coverage     Coverage        `json:"coverage"`
 }
 
 // Job is work owned by the running process.
@@ -126,6 +128,7 @@ type Job struct {
 	Found      int       `json:"found"`
 	RunID      string    `json:"run_id,omitempty"`
 	ScheduleID string    `json:"schedule_id,omitempty"`
+	ApprovalID string    `json:"approval_id,omitempty"`
 	Error      string    `json:"error,omitempty"`
 }
 
