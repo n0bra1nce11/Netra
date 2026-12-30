@@ -71,6 +71,7 @@ var symbolsOnlyFrom = map[string]map[string][]string{
 		"Dial": {}, "DialTimeout": {}, "DialTCP": {}, "DialUDP": {}, "DialIP": {},
 		"Dialer":   {"internal/transport"},
 		"DialUnix": {"internal/control"},
+		"Listen":   {"internal/api"}, "ListenTCP": {}, "ListenUnix": {"internal/control"}, "ListenUnixgram": {},
 		"Resolver": {}, "DefaultResolver": {}, "LookupHost": {}, "LookupIP": {}, "LookupAddr": {},
 		"LookupCNAME": {}, "LookupMX": {}, "LookupNS": {}, "LookupSRV": {}, "LookupTXT": {},
 		"ResolveTCPAddr": {}, "ResolveIPAddr": {}, "ResolveUDPAddr": {},
@@ -79,6 +80,7 @@ var symbolsOnlyFrom = map[string]map[string][]string{
 	"net/http": {
 		"Get": {}, "Head": {}, "Post": {}, "PostForm": {}, "Client": {}, "DefaultClient": {},
 		"Transport": {}, "DefaultTransport": {}, "ProxyFromEnvironment": {},
+		"ListenAndServe": {}, "ListenAndServeTLS": {},
 	},
 	"crypto/tls": {"Dial": {}, "DialWithDialer": {}, "Dialer": {}},
 	"os":         {"StartProcess": {}},
