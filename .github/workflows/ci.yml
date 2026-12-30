@@ -63,6 +63,8 @@ jobs:
         with: { node-version: 22 }
       # Ubuntu blocks unprivileged user namespaces by default; the lab needs one.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Check that the release has notes
+        run: test -s "docs/RELEASE_NOTES_v$(sed -n 's/^const Version = "\(.*\)"/\1/p' internal/version/version.go).md"
       - run: make release
       - run: make smoke
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

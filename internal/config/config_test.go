@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -81,5 +83,50 @@ func TestSave(t *testing.T) {
 	}
 	if got, err := Load(p); err != nil || got != c {
 		t.Errorf("%v %+v", err, got)
+	}
+}
+
+func TestSaveTogether(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	for range 20 {
+		if err := os.WriteFile(p, []byte("null"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for name, v := range map[string]string{"attempts_per_second": "5", "max_concurrent": "6", "max_addresses": "7"} {
+			wg.Go(func() {
+				if _, err := Save(p, map[string]string{name: v}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		if c, err := Load(p); err != nil || c.Budget.AttemptsPerSecond != 5 || c.Budget.MaxConcurrent != 6 || c.Budget.MaxAddresses != 7 {
+			t.Fatalf("a change was lost: %v %+v", err, c.Budget)
+		}
+	}
+}
+
+func TestSaveKeepsLinkAndFindsAnyCase(t *testing.T) {
+	d := t.TempDir()
+	p, real := filepath.Join(d, "config.json"), filepath.Join(d, "mine.json")
+	if err := errors.Join(os.WriteFile(real, []byte(`{"Max_Addresses": 512}`), 0o600), os.Symlink(real, p)); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := Save(p, map[string]string{"max_addresses": ""}); err != nil || c.Budget.MaxAddresses != 256 {
+		t.Errorf("%v %+v", err, c.Budget)
+	}
+	if i, err := os.Lstat(p); err != nil || i.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced")
+	}
+}
+
+func TestErrorNamesTheFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(p, []byte(`{"port": 80}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil || !strings.Contains(err.Error(), p) {
+		t.Errorf("%v", err)
 	}
 }

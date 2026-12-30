@@ -57,7 +57,7 @@ function Limits({ saved, onClose, onSaved }: { saved: Values['saved']; onClose: 
     <Dialog wide title="Change limits" onClose={onClose} footer={
       <><Button onClick={onClose}>Close</Button><Button tone="main" disabled={act.busy || !Object.keys(changed).length} onClick={() => void act.run(async () => { await send('PUT', '/settings', changed); onSaved(); })}>Save</Button></>
     }>
-      <p className="text-sm text-soft">They apply after the next start of Netra. Approvals keep the limits they were given. An empty field goes back to the default.</p>
+      <p className="text-sm text-soft">They apply after the next start of Netra. Approvals keep their number of addresses and timeouts. An empty field goes back to the default.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {saved.map((s) => <Input key={s.name} label={names[s.name]?.[0] ?? s.name} value={x[s.name] ?? ''} placeholder={s.default} hint={names[s.name]?.[1] ?? ''} onChange={(e) => { setX({ ...x, [s.name]: e.target.value }); }} />)}
       </div>

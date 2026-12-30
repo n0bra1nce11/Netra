@@ -28,6 +28,22 @@ critical defect.
 | Low | Failed attempts were missing in the coverage of reports; findings for several host names looked the same; some texts misled. | Fixed. |
 | Low | No secret scan, fuzzing or packaging in the automatic checks. | Added. |
 
+A third reviewer then checked the corrections in commit `688c633`. It found no
+critical or high defect, but some in the corrections themselves:
+
+| Severity | Finding | Outcome |
+|---|---|---|
+| Medium | Very short host names, such as `pc`, and interface names with unusual characters stayed in reports. | Fixed. `TestNamesOfEveryFormAreHidden` |
+| Medium | Names that are ordinary words, also from certificates, were replaced everywhere, so that a report could say `name-1` instead of `web`. | Fixed: fields are replaced exactly, and Netra's own words stay. `TestNamesDoNotRewriteTheReport` |
+| Medium | The job that publishes a release needed a file that did not exist. | Added, and checked before publishing. |
+| Low | Reports with addresses but without names showed paths of redirects and descriptive certificate subjects; imported service names and exact certificate times stayed. | Fixed. `TestAddressesWithoutNamesHideWhatPagesSay`, `TestOnlyKnownServicesKeepTheirNames`, `TestCertificateTimesAreDates` |
+| Low | A server that declined the handshake and said nothing else was not recognised as speaking TLS. | Fixed. `TestRefusedHandshakeAlone` |
+| Low | Settings saved at the same moment could undo each other; two networks could get the same name; names outlived their network. | Fixed. `TestSaveTogether`, `TestNetworkNamesAreUnique`, `TestNetworkNamesEndWithTheirRuns` |
+| Low | A database from an earlier development version lacked a table. | Fixed. `TestOlderDatabaseIsMigrated` |
+| Low | A settings file with an error can only be corrected by hand. | Accepted; the message names the file and the error. |
+
+These last corrections were tested, but not reviewed independently again.
+
 ## Earlier stages
 
 | Stage | Result |
@@ -38,7 +54,7 @@ critical defect.
 
 ## Known and accepted
 
-These are described in [LIMITATIONS](LIMITATIONS.md) unless noted:
+These are described in [LIMITATIONS](LIMITATIONS.md):
 
 - the moment between the check of a route and the connection
 - another user of the computer listening on the port while Netra is stopped

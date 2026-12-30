@@ -143,12 +143,12 @@ well-known software stay. Read a report before you share it.
 
 | Command | What it does |
 |---|---|
-| `netra settings list` | settings in use, and their defaults |
+| `netra settings list` | saved settings and their defaults |
 | `netra settings set SETTING VALUE` | changes one, for example `max_addresses 512` |
 | `netra settings reset SETTING` | goes back to the default |
 
-A running Netra uses changed settings after `netra stop`. Approvals keep the
-limits they were given. The settings are in `config.json` in the data directory:
+A running Netra uses changed settings after `netra stop`. Approvals keep their
+number of addresses and timeouts; a lower rate slows them down as well. The settings are in `config.json` in the data directory:
 
 ```json
 { "port": 9878, "max_addresses": 256, "max_concurrent": 32, "attempts_per_second": 20,

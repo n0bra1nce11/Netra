@@ -284,7 +284,10 @@ func (s *Store) DeleteRun(ctx context.Context, id string) error {
 		if n > 0 {
 			return ErrBaseline
 		}
-		return affected(tx.ExecContext(ctx, "DELETE FROM runs WHERE id = ?", id))
+		if err := affected(tx.ExecContext(ctx, "DELETE FROM runs WHERE id = ?", id)); err != nil {
+			return err
+		}
+		return forgetNetworks(ctx, tx)
 	})
 }
 
@@ -297,10 +300,18 @@ func (s *Store) DeleteRunsBefore(ctx context.Context, t time.Time) (int, error) 
 		if err != nil {
 			return err
 		}
-		n, err = r.RowsAffected()
-		return err
+		if n, err = r.RowsAffected(); err != nil {
+			return err
+		}
+		return forgetNetworks(ctx, tx)
 	})
 	return int(n), err
+}
+
+// forgetNetworks removes the names of networks whose last run is gone.
+func forgetNetworks(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM networks WHERE id NOT IN (SELECT network_id FROM runs WHERE source = 'native')")
+	return err
 }
 
 func affected(r sql.Result, err error) error {

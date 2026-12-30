@@ -337,23 +337,16 @@ func (a *App) Networks(ctx context.Context) ([]Network, error) {
 	return out, nil
 }
 
-// NameNetwork stores what the user calls a network. Two networks cannot have
-// the same name, because names tell them apart.
+// NameNetwork stores what the user calls a network.
 func (a *App) NameNetwork(ctx context.Context, id, name string) error {
 	name, err := clean("name", name, 60, true)
 	if err != nil {
 		return err
 	}
-	names, err := a.Store.NetworkNames(ctx)
-	if err != nil {
-		return err
+	if err = a.Store.NameNetwork(ctx, id, name, a.Now().UTC()); errors.Is(err, storage.ErrNameTaken) {
+		return Inputf("%s", err.Error())
 	}
-	for other, n := range names {
-		if other != id && name != "" && strings.EqualFold(n, name) {
-			return Inputf("another network has this name already")
-		}
-	}
-	return a.Store.NameNetwork(ctx, id, name, a.Now().UTC())
+	return err
 }
 
 // NetworkID finds a network by its name or the beginning of its ID.
@@ -386,7 +379,7 @@ func (a *App) SavedSettings() (config.Config, error) {
 }
 
 // SaveSettings changes settings from the next start on. Approvals keep the
-// limits they were given.
+// number of addresses and the timeouts they were given.
 func (a *App) SaveSettings(changes map[string]string) (config.Config, error) {
 	c, err := config.Save(filepath.Join(a.Dir, "config.json"), changes)
 	if errors.Is(err, config.ErrSetting) {

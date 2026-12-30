@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
@@ -83,7 +84,10 @@ func Load(path string) (Config, error) {
 	if len(b) > maximumConfigBytes {
 		return c, errors.New("configuration file is too large")
 	}
-	return parse(b)
+	if c, err = parse(b); err != nil {
+		return c, fmt.Errorf("%s has an error; correct or remove it: %w", path, err)
+	}
+	return c, nil
 }
 
 func parse(b []byte) (Config, error) {
@@ -208,8 +212,20 @@ var ErrSetting = errors.New("not saved")
 // Save changes values in the file; an empty value goes back to the default.
 // Nothing is written unless the whole result is valid.
 func Save(path string, changes map[string]string) (Config, error) {
+	if to, err := filepath.EvalSymlinks(path); err == nil {
+		path = to // the user may keep the file elsewhere
+	}
+	// Changes made at the same time follow one another.
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return Config{}, err
+	}
+	defer dir.Close()
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX); err != nil {
+		return Config{}, err
+	}
 	if _, err := Load(path); err != nil {
-		return Config{}, fmt.Errorf("%w: the present file has an error: %w", ErrSetting, err)
+		return Config{}, fmt.Errorf("%w: %w", ErrSetting, err)
 	}
 	all := map[string]json.RawMessage{}
 	b, err := os.ReadFile(path)
@@ -217,8 +233,12 @@ func Save(path string, changes map[string]string) (Config, error) {
 		return Config{}, err
 	}
 	if len(b) > 0 {
-		if err := json.Unmarshal(b, &all); err != nil {
+		var in map[string]json.RawMessage
+		if err := json.Unmarshal(b, &in); err != nil {
 			return Config{}, err
+		}
+		for name, v := range in {
+			all[strings.ToLower(name)] = v // reading ignores case, too
 		}
 	}
 	for name, v := range changes {

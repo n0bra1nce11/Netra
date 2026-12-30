@@ -218,3 +218,98 @@ func TestReplacedAddressIsNotAnother(t *testing.T) {
 		}
 	}
 }
+
+// Names of any form are hidden where a report has a field for them.
+func TestNamesOfEveryFormAreHidden(t *testing.T) {
+	for _, x := range [][2]string{{"pc", "wg@home"}, {"db", "büro"}, {"n", "lan!acme"}, {"büro-pc", "acme+dmz"}, {"zeus", "eth0.100"}} {
+		r := sample()
+		r.Runs[0].Coverage.Interface, r.Runs[0].Network.Interface = x[1], x[1]
+		r.Runs[0].Error, r.Runs[0].Coverage.Reason = "the interface "+x[1]+" is gone", "the interface "+x[1]+" is gone"
+		r.Observations[2].Hostname, r.Findings[0].Hostname, r.Changes[1].Hostname = x[0], x[0], x[0]
+		for _, d := range []Disclosure{{}, {Names: true}} {
+			m := Minimize(r, d)
+			if h := m.Observations[len(m.Observations)-1].Hostname; !regexp.MustCompile(`^name-\d+$`).MatchString(h) || m.Findings[0].Hostname != h || m.Changes[1].Hostname != h {
+				t.Errorf("%q: %q %q %q", x[0], h, m.Findings[0].Hostname, m.Changes[1].Hostname)
+			}
+			if c := m.Runs[0].Coverage; c.Interface != "interface-1" || c.Reason != "the interface interface-1 is gone" || m.Runs[0].Error != c.Reason {
+				t.Errorf("%q: %+v %q", x[1], c, m.Runs[0].Error)
+			}
+		}
+	}
+}
+
+// Nothing a server or the user calls a host may change what the report says.
+func TestNamesDoNotRewriteTheReport(t *testing.T) {
+	for _, word := range []string{"web", "open", "http", "tcp", "observed", "certificate"} {
+		r := sample()
+		r.Runs[0].Coverage.Interface, r.Runs[0].Network.Interface = word, word
+		r.Observations[2].Hostname, r.Changes[1].Hostname = word, word
+		r.Observations[2].Web.Certificate.Subject = "Kubernetes Web Service TCP Open Certificate " + word
+		r.Observations[2].Web.Certificate.Names = []string{word}
+		for _, d := range []Disclosure{{}, {Names: true}} {
+			out := render(t, JSON, Minimize(r, d))
+			for _, s := range []string{`"kind": "web"`, `"protocol": "tcp"`, `"port_state": "open"`, `"scheme": "https"`, `"method": "http"`, `"rule": "plaintext-http"`, `"confidence": "observed"`} {
+				if !strings.Contains(out, s) {
+					t.Errorf("%q %+v: %s is gone", word, d, s)
+				}
+			}
+		}
+	}
+}
+
+func TestAddressesWithoutNamesHideWhatPagesSay(t *testing.T) {
+	r := sample()
+	w := r.Observations[2].Web
+	w.RedirectTo, w.Certificate.Subject = "https://sso.corp.test/Board-minutes/zeus?x=y", "Contoso Board NAS of Zeus"
+	m := Minimize(r, Disclosure{Addresses: true}).Observations[2].Web
+	if m.RedirectTo != "https://sso.corp.test/" || m.Certificate.Subject != "" {
+		t.Errorf("%q %q", m.RedirectTo, m.Certificate.Subject)
+	}
+	w.Certificate.Subject = "payroll.corp.test"
+	if m = Minimize(r, Disclosure{Addresses: true}).Observations[2].Web; m.Certificate.Subject != "payroll.corp.test" {
+		t.Errorf("a host name is an address: %q", m.Certificate.Subject)
+	}
+}
+
+func TestShownTitlesHideKnownHosts(t *testing.T) {
+	r := sample()
+	r.Observations[2].Web.Title = "Welcome to PAYROLL, 02-00-00-00-00-05 or 0200.0000.0005"
+	for _, o := range Minimize(r, Disclosure{Names: true}).Observations {
+		if o.Web != nil && o.Web.Title != "Welcome to name-1, [hardware address] or [hardware address]" {
+			t.Errorf("%q", o.Web.Title)
+		}
+	}
+}
+
+func TestCertificateTimesAreDates(t *testing.T) {
+	r := sample()
+	c := r.Observations[2].Web.Certificate
+	c.NotBefore, c.NotAfter = at.Add(12345*time.Second), at.Add(99999*time.Second)
+	for _, o := range Minimize(r, Disclosure{}).Observations {
+		if o.Web != nil && (!o.Web.Certificate.NotBefore.Equal(c.NotBefore.Truncate(24*time.Hour)) || !o.Web.Certificate.NotAfter.Equal(c.NotAfter.Truncate(24*time.Hour))) {
+			t.Errorf("the exact times identify a certificate: %+v", o.Web.Certificate)
+		}
+	}
+}
+
+func TestOnlyKnownServicesKeepTheirNames(t *testing.T) {
+	for in, want := range map[string][3]string{
+		"zeus-hr-payroll": {"other", "", ""}, "ssh": {"ssh", "", ""}, "postgresql": {"postgresql", "", ""}, "microsoft-ds": {"microsoft-ds", "", ""},
+	} {
+		r := sample()
+		r.Observations[1].Service = &model.ServiceHint{Name: in, Confidence: model.ConfidenceObserved}
+		if got := Minimize(r, Disclosure{Addresses: true}).Observations[1].Service.Name; got != want[0] {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
+	r := sample()
+	r.Observations[1].Service = &model.ServiceHint{Name: "http", Product: "Microsoft IIS httpd", Version: "10.0"}
+	r.Observations[2].Web.Technologies = []string{"Microsoft IIS", "Zeus Portal", "Apache HTTP Server", "Werkzeug (development server)", "Python http.server (development server)", "Vite (development server)"}
+	m := Minimize(r, Disclosure{Addresses: true}).Observations
+	if s := m[1].Service; s.Product != "Microsoft IIS httpd" || s.Version != "10.0" {
+		t.Errorf("%+v", s)
+	}
+	if got := m[2].Web.Technologies; len(got) != 5 || got[0] != "Microsoft IIS" || got[2] != "Werkzeug (development server)" {
+		t.Errorf("%q", got)
+	}
+}

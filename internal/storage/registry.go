@@ -238,8 +238,12 @@ func (s *Store) Annotations(ctx context.Context, subject string) ([]model.Annota
 	return out, rows.Err()
 }
 
+// ErrNameTaken is returned for a name another network has.
+var ErrNameTaken = errors.New("another network has this name already")
+
 // NameNetwork sets what the user calls a network that was scanned. An empty
-// name removes it.
+// name removes it. Two networks cannot have the same name, because names tell
+// them apart.
 func (s *Store) NameNetwork(ctx context.Context, id, name string, at time.Time) error {
 	if err := s.room(ctx, 4096); err != nil {
 		return err
@@ -250,6 +254,15 @@ func (s *Store) NameNetwork(ctx context.Context, id, name string, at time.Time) 
 			return err
 		} else if n == 0 || id == "" {
 			return ErrNotFound
+		}
+		names, err := networkNames(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for other, n := range names {
+			if other != id && name != "" && strings.EqualFold(n, name) {
+				return ErrNameTaken
+			}
 		}
 		q := "INSERT INTO networks(id, name) VALUES(?1, ?2) ON CONFLICT(id) DO UPDATE SET name = excluded.name"
 		if name == "" {
@@ -264,7 +277,13 @@ func (s *Store) NameNetwork(ctx context.Context, id, name string, at time.Time) 
 
 // NetworkNames returns the names the user gave, by network ID.
 func (s *Store) NetworkNames(ctx context.Context) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, name FROM networks")
+	return networkNames(ctx, s.db)
+}
+
+func networkNames(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, "SELECT id, name FROM networks")
 	if err != nil {
 		return nil, err
 	}

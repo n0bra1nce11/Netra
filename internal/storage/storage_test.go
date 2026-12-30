@@ -421,3 +421,39 @@ func TestApplicationsAndLinks(t *testing.T) {
 		t.Errorf("history: %+v %v", h, err)
 	}
 }
+
+// A database from before networks had names gets the table.
+func TestOlderDatabaseIsMigrated(t *testing.T) {
+	dir := state(t)
+	s, err := openWith(t.Context(), dir, DefaultLimits(), migrations()[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = open(t, dir, DefaultLimits())
+	if n, err := s.NetworkNames(t.Context()); err != nil || len(n) != 0 {
+		t.Errorf("%v %v", err, n)
+	}
+}
+
+func TestNetworkNamesAreUnique(t *testing.T) {
+	s := open(t, state(t), DefaultLimits())
+	for _, id := range []string{"a", "b"} {
+		if _, err := s.db.Exec("INSERT INTO runs(id, started_at, source, state, network_id, search, doc) VALUES(?1, 1, 'native', 'done', ?1, '', '{}')", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 20 {
+		var wg sync.WaitGroup
+		for _, id := range []string{"a", "b"} {
+			if err := s.NameNetwork(t.Context(), id, "", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			wg.Go(func() { _ = s.NameNetwork(t.Context(), id, "Büro", time.Now()) })
+		}
+		wg.Wait()
+		if n, err := s.NetworkNames(t.Context()); err != nil || len(n) != 1 {
+			t.Fatalf("%v %v", err, n)
+		}
+	}
+}

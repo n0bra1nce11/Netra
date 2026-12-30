@@ -2,26 +2,30 @@ package report
 
 import (
 	"cmp"
+	"maps"
 	"math/rand/v2"
 	"net/netip"
+	"net/url"
 	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
 )
 
 var (
 	ipv4 = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
-	mac  = regexp.MustCompile(`(?i)[0-9a-f]{2}(?::[0-9a-f]{2}){5}`)
+	mac  = regexp.MustCompile(`(?i)[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|\b[0-9a-f]{4}(?:\.[0-9a-f]{4}){2}\b`)
 	ipv6 = regexp.MustCompile(`(?i)[0-9a-f:.]*:[0-9a-f:.]*:[0-9a-f:.]*`)
 	// word is anything that can be an address, a host name or an identifier.
-	word = regexp.MustCompile(`[\w-]+(?:\.[\w-]+)*`)
+	word = regexp.MustCompile(`[\pL\pN_-]+(?:\.[\pL\pN_-]+)*`)
 
 	version = regexp.MustCompile(`^v?\d{1,5}(?:\.\d{1,5}){0,3}(?:[a-z]{1,2}\d{0,3})?$`)
-	service = regexp.MustCompile(`^[a-z0-9][a-z0-9/+-]{0,31}$`)
 )
 
 // products are the names of software a report may give when it hides names.
@@ -30,11 +34,17 @@ var products = func() map[string]string {
 	m := map[string]string{}
 	for _, p := range strings.Split("Apache|Apache httpd|Apache Tomcat|Apache-Coyote|nginx|OpenResty|Microsoft-IIS|Microsoft-HTTPAPI|Caddy|lighttpd|Jetty|Tomcat|gunicorn|uvicorn|hypercorn|Werkzeug|Python|SimpleHTTP|BaseHTTP|WSGIServer|CherryPy|TornadoServer|Kestrel|Cowboy|Traefik|envoy|HAProxy|Varnish|Express|PHP|ASP.NET|Next.js|Nuxt|Node.js|OpenSSL|"+
 		"OpenSSH|Dropbear|dropbear|vsftpd|ProFTPD|Pure-FTPd|FileZilla|Postfix|Exim|Sendmail|Dovecot|MySQL|MariaDB|PostgreSQL|Redis|MongoDB|Memcached|RabbitMQ|Mosquitto|Samba|Docker|Kubernetes|"+
-		"Grafana|Jenkins|GitLab|Gitea|Prometheus|Kibana|Elasticsearch|Portainer|phpMyAdmin|pgAdmin|Adminer|SonarQube|Swagger UI|Vite|Vite (development server)|WordPress|Drupal|Joomla|MediaWiki|DokuWiki|Nextcloud|Keycloak|MinIO|Nexus|Artifactory|Hugo|Jekyll", "|") {
+		"Grafana|Jenkins|GitLab|Gitea|Prometheus|Kibana|Elasticsearch|Portainer|phpMyAdmin|pgAdmin|Adminer|SonarQube|Swagger UI|Vite|Vite (development server)|WordPress|Drupal|Joomla|MediaWiki|DokuWiki|Nextcloud|Keycloak|MinIO|Nexus|Artifactory|Hugo|Jekyll|"+
+		"Apache HTTP Server|Werkzeug (development server)|Python http.server (development server)|Microsoft IIS|Microsoft IIS httpd|Microsoft HTTPAPI httpd|Apache Tomcat/Coyote JSP engine|Golang net/http server|Node.js Express framework|MySQL Community Server|PostgreSQL DB|Redis key-value store|Samba smbd|Dovecot imapd|Postfix smtpd|Exim smtpd|ISC BIND|dnsmasq|CUPS|OpenBSD|lighttpd|Microsoft ESMTP MAIL Service|Microsoft FTP Service|FileZilla Server|OpenSMTPD|Haraka|Jetty httpd", "|") {
 		m[strings.ToLower(p)] = p
 	}
 	return m
 }()
+
+// services are the names a service may keep. An imported file can hold any.
+var services = strings.Fields("afp ajp13 amqp cassandra dns docker domain elasticsearch epmd etcd ftp ftps git http http-alt http-proxy https https-alt imap imaps ipp irc jdwp kafka kerberos kerberos-sec kubernetes ldap ldaps " +
+	"memcached microsoft-ds mongodb mqtt mqtts ms-sql-s ms-wbt-server msrpc mssql mysql netbios netbios-ssn nfs ntp oracle oracle-tns pop3 pop3s postgresql ppp printer prometheus rabbitmq rdp redis rpcbind rsync rtsp sip smb smtp smtps socks5 ssh ssl submission " +
+	"svn telnet tls tcpwrapped unknown vnc winrm x11 xmpp zookeeper")
 
 // known keeps the names and versions of well-known software in a text.
 func known(s string) string {
@@ -64,7 +74,7 @@ func knownHint(h *model.ServiceHint) {
 	if h.Product == "" || !version.MatchString(h.Version) {
 		h.Version = ""
 	}
-	if !service.MatchString(h.Name) {
+	if h.Name != "" && h.Name != "printer or exporter" && !slices.Contains(services, h.Name) {
 		h.Name = "other"
 	}
 }
@@ -115,8 +125,16 @@ func limitText(r *model.Report, d Disclosure) {
 		w.Technologies = tech
 		if !d.Names {
 			w.Title = ""
+			if u, err := url.Parse(w.RedirectTo); err == nil && u.Host != "" {
+				w.RedirectTo = u.Scheme + "://" + u.Host + "/" // a path can say anything
+			} else {
+				w.RedirectTo = ""
+			}
 			if c := w.Certificate; c != nil {
 				c.Issuer, c.Fingerprint = "", ""
+				if !hostLike(c.Subject) {
+					c.Subject = ""
+				}
 			}
 		}
 	}
@@ -148,20 +166,32 @@ func limitText(r *model.Report, d Disclosure) {
 	}
 }
 
+// hostLike tells the names of hosts from other words.
+func hostLike(s string) bool { return strings.Contains(s, ".") && word.FindString(s) == s }
+
 // hideHosts replaces everything that says which hosts and networks these are.
 func hideHosts(r *model.Report) {
-	alias, count, place := map[string]string{}, map[string]int{}, map[string]int{}
-	learn := func(kind string, names ...string) {
-		names = slices.Clone(names)
+	count := map[string]int{}
+	type table map[string]string // the made-up name by the real one
+	place := map[string]int{}    // of an address, in the order of made-up names
+	learn := func(kind string, names ...string) table {
+		t := table{}
+		for i, s := range names {
+			names[i] = strings.ToLower(s)
+		}
 		slices.Sort(names)
 		names = slices.Compact(names)
 		rand.Shuffle(len(names), func(i, j int) { names[i], names[j] = names[j], names[i] })
 		for _, s := range names {
-			if s = strings.ToLower(s); s != "" && alias[s] == "" {
+			if s != "" {
 				count[kind]++
-				alias[s], place[s] = kind+"-"+strconv.Itoa(count[kind]), count[kind]
+				t[s] = kind + "-" + strconv.Itoa(count[kind])
+				if kind == "host" {
+					place[s] = count[kind]
+				}
 			}
 		}
+		return t
 	}
 	at := map[string]model.Run{}
 	var hosts, names, networks, interfaces []string
@@ -191,7 +221,13 @@ func hideHosts(r *model.Report) {
 			o.Web.RedirectTo = ""
 			if c := o.Web.Certificate; c != nil {
 				names = append(names, c.Names...)
-				names = append(names, word.FindAllString(c.Subject, -1)...)
+				if x := word.FindAllString(c.Subject, -1); len(x) == 1 {
+					names = append(names, x...) // a single word names the host
+				} else {
+					names = append(names, slices.DeleteFunc(x, func(s string) bool { return !hostLike(s) })...)
+				}
+				// The exact times would find a public certificate in its register.
+				c.NotBefore, c.NotAfter = c.NotBefore.Truncate(24*time.Hour), c.NotAfter.Truncate(24*time.Hour)
 				c.Names, c.Subject, c.Issuer, c.Fingerprint = nil, "", "", "" // the issuer may be the host itself
 			}
 		}
@@ -206,10 +242,97 @@ func hideHosts(r *model.Report) {
 	for _, c := range r.Changes {
 		hosts, names, networks = append(hosts, c.Address), append(names, c.Hostname), append(networks, c.NetworkID)
 	}
-	learn("host", hosts...)
-	learn("name", slices.DeleteFunc(names, func(s string) bool { return !strings.Contains(s, ".") && len(s) < 3 })...)
-	learn("network", networks...)
-	learn("interface", interfaces...)
+	hostNames, nameNames := learn("host", hosts...), learn("name", names...)
+	networkNames, interfaceNames := learn("network", networks...), learn("interface", interfaces...)
+
+	// Fields that hold a name get its replacement, whatever form it has.
+	set := func(t table, fields ...*string) {
+		for _, f := range fields {
+			if *f != "" {
+				*f = cmp.Or(t[strings.ToLower(*f)], "hidden")
+			}
+		}
+	}
+	// Texts are searched for names. What Netra words itself quotes full host
+	// names at most, and must not change because a host is called "web". Pages
+	// often use the first part of their name. The words of the user stay as they
+	// are except for whole names.
+	labels := table{}
+	for s, a := range nameNames {
+		if first, _, more := strings.Cut(s, "."); more && len(first) > 2 {
+			labels[first] = a
+		}
+	}
+	replace := func(use func(string) string, fields ...*string) {
+		for _, f := range fields {
+			*f = word.ReplaceAllStringFunc(*f, func(w string) string {
+				l := strings.ToLower(w)
+				return cmp.Or(hostNames[l], use(l), w)
+			})
+		}
+	}
+	own := func(w string) string {
+		if hostLike(w) {
+			return nameNames[w]
+		}
+		return ""
+	}
+	quoted := func(w string) string {
+		if len(w) < 3 {
+			return ""
+		}
+		return cmp.Or(nameNames[w], labels[w])
+	}
+	user := func(w string) string {
+		if len(w) < 3 {
+			return ""
+		}
+		return nameNames[w]
+	}
+	reason := func(w string) string { return nameNames[w] }
+	for i := range r.Runs {
+		x := &r.Runs[i]
+		set(networkNames, &x.NetworkID, &x.Coverage.NetworkID)
+		set(interfaceNames, &x.Coverage.Interface)
+		for _, f := range []*string{&x.Error, &x.Coverage.Reason} {
+			*f = replaceNames(*f, interfaceNames)
+			replace(reason, f)
+		}
+		replace(user, &x.ScopeName, &x.Profile)
+	}
+	for i := range r.Observations {
+		o := &r.Observations[i]
+		set(nameNames, &o.Hostname)
+		replace(own, &o.Evidence.Note)
+		if o.Service != nil {
+			replace(own, &o.Service.Basis)
+		}
+		if o.Web != nil {
+			replace(quoted, &o.Web.Title)
+		}
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		set(nameNames, &f.Hostname)
+		set(networkNames, &f.NetworkID)
+		replace(own, &f.Evidence)
+	}
+	for i := range r.Changes {
+		c := &r.Changes[i]
+		set(nameNames, &c.Hostname)
+		set(networkNames, &c.NetworkID)
+		replace(own, &c.Before, &c.After, &c.Detail)
+	}
+	for i := range r.Applications {
+		a := &r.Applications[i]
+		replace(user, &a.Name, &a.Description, &a.Owner, &a.Team)
+		for k := range a.Tags {
+			replace(user, &a.Tags[k])
+		}
+		for k := range a.Links {
+			replace(user, &a.Links[k].Environment)
+		}
+	}
 
 	host := func(s string) int { return place[strings.ToLower(s)] }
 	for i := range r.Runs {
@@ -228,6 +351,7 @@ func hideHosts(r *model.Report) {
 	// Identifiers are digests of addresses among other things, and there are
 	// few enough private addresses to try them all. They are numbered in the
 	// order the rows have now.
+	alias := map[string]string{}
 	number := func(kind, id string) string {
 		if id == "" {
 			return ""
@@ -259,8 +383,22 @@ func hideHosts(r *model.Report) {
 			l.EndpointID = number("endpoint", l.EndpointID)
 		}
 	}
+	for i := range r.Runs {
+		for k := range r.Runs[i].Coverage.Targets {
+			set(hostNames, &r.Runs[i].Coverage.Targets[k].Address)
+		}
+	}
+	for i := range r.Observations {
+		set(hostNames, &r.Observations[i].Address)
+	}
+	for i := range r.Findings {
+		set(hostNames, &r.Findings[i].Address)
+	}
+	for i := range r.Changes {
+		set(hostNames, &r.Changes[i].Address)
+	}
+	// Whatever else looks like an address goes, wherever it is.
 	walk(reflect.ValueOf(r).Elem(), func(s string) string {
-		s = word.ReplaceAllStringFunc(s, func(w string) string { return cmp.Or(alias[strings.ToLower(w)], w) })
 		s = mac.ReplaceAllString(s, "[hardware address]")
 		s = ipv6.ReplaceAllStringFunc(s, func(x string) string {
 			if _, err := netip.ParseAddr(strings.TrimRight(x, ":.")); err != nil {
@@ -272,4 +410,30 @@ func hideHosts(r *model.Report) {
 		})
 		return ipv4.ReplaceAllString(s, "[address]")
 	})
+}
+
+// replaceNames replaces names that may hold any character, longest first,
+// where they stand alone.
+func replaceNames(s string, t map[string]string) string {
+	names := slices.SortedFunc(maps.Keys(t), func(a, b string) int { return cmp.Or(len(b)-len(a), cmp.Compare(a, b)) })
+	if len(names) == 0 {
+		return s
+	}
+	for i, n := range names {
+		names[i] = regexp.QuoteMeta(n)
+	}
+	part := func(r rune) bool { return r == '_' || r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	var out strings.Builder
+	last := 0
+	for _, m := range regexp.MustCompile("(?i)"+strings.Join(names, "|")).FindAllStringIndex(s, -1) {
+		before, _ := utf8.DecodeLastRuneInString(s[:m[0]])
+		after, _ := utf8.DecodeRuneInString(s[m[1]:])
+		if m[0] > 0 && part(before) || m[1] < len(s) && part(after) {
+			continue
+		}
+		out.WriteString(s[last:m[0]])
+		out.WriteString(t[strings.ToLower(s[m[0]:m[1]])])
+		last = m[1]
+	}
+	return out.String() + s[last:]
 }

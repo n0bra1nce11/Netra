@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
+	"github.com/n0bra1nce11/Netra/internal/protocol"
 	"github.com/n0bra1nce11/Netra/internal/report"
 )
 
@@ -109,5 +110,25 @@ func TestDefaultReportOfRealScansNamesNothing(t *testing.T) {
 	}
 	if same > 3 || len(orders) < 6 {
 		t.Errorf("the made-up names follow the addresses: %d, %v", same, orders)
+	}
+}
+
+// Every name Netra gives a service itself has to stay in reports.
+func TestReportsKeepNetrasServiceNames(t *testing.T) {
+	var r model.Report
+	want := map[uint16]string{}
+	for p := uint16(1); p < 65535; p++ {
+		if h := protocol.InferFromPort(p); h.Name != "" {
+			want[p] = h.Name
+			r.Observations = append(r.Observations, model.ReportedFact{Observation: model.Observation{ID: h.Name, Kind: model.KindService, Port: p, Service: &h}})
+		}
+	}
+	for _, o := range report.Minimize(r, report.Disclosure{}).Observations {
+		if o.Service.Name != want[o.Port] {
+			t.Errorf("port %d: %q instead of %q", o.Port, o.Service.Name, want[o.Port])
+		}
+	}
+	if len(want) < 40 {
+		t.Error("nothing was compared")
 	}
 }

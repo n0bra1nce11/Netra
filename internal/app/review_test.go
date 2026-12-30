@@ -567,3 +567,21 @@ func TestReportHasBaselineDeviations(t *testing.T) {
 		t.Errorf("%+v", r.Findings)
 	}
 }
+
+func TestNetworkNamesEndWithTheirRuns(t *testing.T) {
+	l := newLab(t)
+	a := l.approve(t, []string{"10.77.0.5"}, 80)
+	run := l.scan(t, a)
+	if err := l.NameNetwork(t.Context(), run.NetworkID, "Lab"); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Store.NameNetwork(t.Context(), run.NetworkID, "lab", l.Now()); err != nil {
+		t.Errorf("a network may change its own name: %v", err)
+	}
+	if err := l.Store.DeleteRun(t.Context(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := l.Store.NetworkNames(t.Context()); err != nil || len(n) != 0 {
+		t.Errorf("%v %v", err, n)
+	}
+}

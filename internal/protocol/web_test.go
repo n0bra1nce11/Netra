@@ -567,3 +567,34 @@ func TestSelfSignedWithoutAuthority(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// Whoever declines a handshake speaks TLS, also if a plain request gets nothing.
+func TestRefusedHandshakeAlone(t *testing.T) {
+	for _, port := range []uint16{443, 8080, 18080} {
+		n, p, a := lab(t, port)
+		target := netip.AddrPortFrom(netip.MustParseAddr("10.77.0.5"), port)
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				b := make([]byte, 4096)
+				if k, _ := c.Read(b); k > 0 && b[0] == 22 { // a handshake record
+					c.Write([]byte{21, 3, 3, 0, 2, 2, 40}) // alert: handshake failure
+				}
+				c.Close()
+			}
+		}()
+		n.Serve(target.String(), l.Addr().String())
+		obs, err := p.WebProbe(t.Context(), a, target, "")
+		if err != nil || len(obs) != 1 || obs[0].Kind != model.KindService || obs[0].Evidence.Method != model.MethodTLS {
+			t.Errorf("port %d: %v %+v", port, err, obs)
+		}
+	}
+}

@@ -109,7 +109,7 @@ func (p *Prober) Inspect(ctx context.Context, a model.Approval, target netip.Add
 			o := obs[0]
 			if name == "" {
 				svc.Evidence.Method = o.Evidence.Method
-				hint = model.ServiceHint{Name: "tls", Confidence: model.ConfidenceObserved, Basis: "TLS handshake"}
+				hint = model.ServiceHint{Name: "tls", Confidence: model.ConfidenceObserved, Basis: "answer to a TLS handshake"}
 				if o.Kind == model.KindWeb {
 					hint = model.ServiceHint{Name: o.Web.Scheme, Confidence: model.ConfidenceObserved, Basis: "HTTP response"}
 				}
@@ -175,9 +175,9 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 		}
 		return []model.Observation{*o}, nil
 	}
-	if fallback != nil && fallback.Kind == model.KindWeb && refused != nil {
-		// It understood the handshake and declined, so the 400 was its answer to
-		// a request without encryption, not a page.
+	if refused != nil && (fallback == nil || fallback.Kind == model.KindWeb) {
+		// It understood the handshake and declined, so it speaks TLS, and a 400
+		// was its answer to a request without encryption, not a page.
 		o := NewObservation(a, model.KindService, target.Addr(), target.Port(), model.MethodTLS, model.ConfidenceObserved)
 		fallback = &o
 	}

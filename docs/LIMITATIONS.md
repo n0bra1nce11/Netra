@@ -9,6 +9,8 @@
   port. One that stays silent looks like an absent host.
 - What a service or page says about itself can be false. Identification is a
   hint, never a vulnerability finding.
+- A web server that answers status 400 without encryption gets no finding about
+  that, because many servers answer so on a port meant for encryption.
 - Changes between two scans that reverse themselves are not seen.
 
 **Networks and routes**
@@ -18,6 +20,7 @@
   another one.
 - If the gateway's hardware address disappears from the system's table during a
   scan, the scan goes on; if it changes, the scan ends.
+- A route that changes only after the last attempt of a scan is not noticed.
 - A network without a gateway is told apart only by interface and addresses.
 - A preview is refused until the gateway's hardware address is known. Any
   ordinary use of the network makes it known.
@@ -26,8 +29,9 @@
   Netra then refuses to scan.
 
 **Reports**
-- With names shown and addresses hidden, page titles and your own descriptions
-  stay as they are. If one names a host that is not in the report, that stays.
+- With names shown and addresses hidden, page titles and your own words stay,
+  except for addresses and the names of hosts in the report. Anything else in
+  them that points to a host stays, too, such as part of a name in your own text.
 - Someone who knows the network can recognise it by its ports, services and
   times of runs.
 

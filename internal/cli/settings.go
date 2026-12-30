@@ -39,8 +39,8 @@ func networkCmd() *cobra.Command {
 }
 
 func settingsCmd() *cobra.Command {
-	const later = "Saved. A running Netra uses it after: netra stop. Approvals keep the limits they were given."
-	list := &cobra.Command{Use: "list", Short: "Show the settings and their defaults", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
+	const later = "Saved. A running Netra uses it after: netra stop. Approvals keep their number of addresses and timeouts."
+	list := &cobra.Command{Use: "list", Short: "Show the saved settings and their defaults", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(_ context.Context, a *app.App) error {
 			all := a.Config.Settings()
 			return emit(c, map[string]any{"schema_version": model.SchemaVersion, "settings": all}, func(w io.Writer) {
