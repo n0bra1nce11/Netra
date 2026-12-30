@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<nmaprun scanner="nmap" args="nmap -sT -oX - 10.20.0.0/29" start="1790000000" version="7.95" xmloutputversion="1.05">
+<scaninfo type="connect" protocol="tcp" numservices="4" services="22,80,443,9999"/>
+<host starttime="1790000001" endtime="1790000009"><status state="up" reason="syn-ack"/>
+<address addr="10.20.0.4" addrtype="ipv4"/><address addr="02:00:00:00:00:44" addrtype="mac" vendor="Fixture"/>
+<hostnames><hostname name="web.example.test" type="PTR"/></hostnames>
+<ports><extraports state="filtered" count="1"/>
+<port protocol="tcp" portid="22"><state state="closed" reason="conn-refused"/><service name="ssh" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack"/><service name="http" product="nginx" version="1.25.3" extrainfo="token=SYNTHETICs3cr3tVALUE" method="probed" conf="10"/><script id="http-title" output="SYNTHETICs3cr3tVALUE"/></port>
+<port protocol="tcp" portid="443"><state state="filtered" reason="no-response"/></port>
+<port protocol="tcp" portid="9999"><state state="open" reason="syn-ack"/><service name="abyss" method="table" conf="3"/></port>
+<port protocol="udp" portid="53"><state state="open|filtered" reason="no-response"/><service name="domain" method="table" conf="3"/></port>
+</ports></host>
+<host endtime="1790000009"><status state="up"/><address addr="203.0.113.7" addrtype="ipv4"/><ports><port protocol="tcp" portid="80"><state state="open"/></port></ports></host>
+<host endtime="1790000009"><status state="up"/><address addr="fd00::7" addrtype="ipv6"/></host>
+<runstats><finished time="1790000010" exit="success"/><hosts up="3" down="0" total="3"/></runstats>
+</nmaprun>
