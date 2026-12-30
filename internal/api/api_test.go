@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -519,5 +520,26 @@ func TestBaselineRunIsNotDeleted(t *testing.T) {
 	w := r.raw("DELETE", "/api/v1/runs/"+run.ID, nil, r.login)
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "baseline") {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+// The documentation names every endpoint there is, and no other.
+func TestRoutesAreDocumented(t *testing.T) {
+	b, err := os.ReadFile("../../docs/API.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := map[string]bool{}
+	for _, m := range regexp.MustCompile("`([A-Z]+) (/[^` ]*)`").FindAllStringSubmatch(string(b), -1) {
+		doc[m[1]+" /api/v1"+m[2]] = true
+	}
+	for _, x := range newRig(t).api.routes {
+		if !doc[x.pattern] {
+			t.Errorf("docs/API.md does not have %s", x.pattern)
+		}
+		delete(doc, x.pattern)
+	}
+	for x := range doc {
+		t.Errorf("docs/API.md has %s, which does not exist", x)
 	}
 }

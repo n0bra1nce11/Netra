@@ -203,6 +203,9 @@ func TestCLIApplications(t *testing.T) {
 	if len(a.Links) != 1 || a.Links[0].Environment != "production" {
 		t.Errorf("%+v", a)
 	}
+	if _, out, _ := r.run("app", "show", a.ID); !strings.Contains(out, ends.Items[0].URL) {
+		t.Errorf("an ID alone says nothing: %s", out)
+	}
 	r.json(&a, "app", "edit", a.ID, "--owner", "you")
 	if a.Name != "Wiki" || a.Owner != "you" || len(a.Tags) != 1 {
 		t.Errorf("an edit changed other fields: %+v", a)

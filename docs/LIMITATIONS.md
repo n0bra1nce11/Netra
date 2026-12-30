@@ -1,0 +1,45 @@
+# Known limitations
+
+**Permission.** Netra records that you say you are authorised. It cannot check it.
+
+**Coverage**
+- Only TCP over private IPv4, and only the ports in the profile. A service on
+  another port, over UDP or over IPv6 is not found.
+- A firewall that answers with a reset or an ICMP rejection looks like a closed
+  port. One that stays silent looks like an absent host.
+- What a service or page says about itself can be false. Identification is a
+  hint, never a vulnerability finding.
+- Changes between two scans that reverse themselves are not seen.
+
+**Networks and routes**
+- The route is checked before each connection and watched during it, but the
+  kernel can change it between the check and the connection. The socket stays
+  bound to the approved interface, so such a connection cannot leave through
+  another one.
+- If the gateway's hardware address disappears from the system's table during a
+  scan, the scan goes on; if it changes, the scan ends.
+- A network without a gateway is told apart only by interface and addresses.
+- A preview is refused until the gateway's hardware address is known. Any
+  ordinary use of the network makes it known.
+- Virtual interfaces of VirtualBox and VMware are recognised by name.
+- Without root, kernels before 5.7 cannot bind a connection to an interface;
+  Netra then refuses to scan.
+
+**This computer**
+- Other programs of the same user can read Netra's data, and a compromised
+  browser can use its session.
+- While Netra is not running, another user of this computer can listen on its
+  port and show a page that looks like it. That page gets no data and no valid
+  session. Always enter through `netra open` or the menu entry.
+- Secrets are recognised by their names and shapes. An unusual one can be
+  stored. Treat the database as private.
+- Labels, history of applications and approvals are not limited in number; the
+  storage limit covers all of them together.
+
+**Launcher**
+- Browsers installed as a snap or flatpak cannot read the private file with the
+  launch link. Use `netra open --print`.
+
+**Release**
+- Linux on amd64 only. Release files have checksums but no signature: a checksum
+  shows that a download is intact, not who made it.

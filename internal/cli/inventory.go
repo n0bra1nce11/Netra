@@ -126,7 +126,15 @@ func (f *appFlags) apply(c *cobra.Command, x *model.Application) {
 	}
 }
 
-func printApp(w io.Writer, x model.Application) {
+// address says where an endpoint is, or names it if it cannot be read.
+func address(ctx context.Context, a *app.App, id string) string {
+	if e, err := a.Endpoint(ctx, id); err == nil {
+		return e.URL
+	}
+	return id
+}
+
+func printApp(ctx context.Context, a *app.App, w io.Writer, x model.Application) {
 	fmt.Fprintf(w, "%s  %s\n", x.ID, sanitize.Terminal(x.Name))
 	for _, l := range [][2]string{{"Description", x.Description}, {"Owner", x.Owner}, {"Team", x.Team}, {"Tags", strings.Join(x.Tags, ", ")}} {
 		if l[1] != "" {
@@ -138,7 +146,7 @@ func printApp(w io.Writer, x model.Application) {
 		if l.NeedsConfirmation {
 			note = "(another device answers there now; link it again to confirm)"
 		}
-		fmt.Fprintln(w, strings.TrimSpace(fmt.Sprintf("Endpoint    %s %s %s", l.EndpointID, sanitize.Terminal(l.Environment), note)))
+		fmt.Fprintln(w, strings.TrimSpace(fmt.Sprintf("Endpoint    %s  %s %s %s", l.EndpointID, sanitize.Terminal(address(ctx, a, l.EndpointID)), sanitize.Terminal(l.Environment), note)))
 	}
 }
 
@@ -161,7 +169,7 @@ func appCmd() *cobra.Command {
 				if x, err = a.SaveApplication(ctx, x); err != nil {
 					return err
 				}
-				return emit(c, x, func(w io.Writer) { printApp(w, x) })
+				return emit(c, x, func(w io.Writer) { printApp(ctx, a, w, x) })
 			})
 		}}
 		f.add(c)
@@ -178,7 +186,7 @@ func appCmd() *cobra.Command {
 				return err
 			}
 			return emit(c, x, func(w io.Writer) {
-				printApp(w, x)
+				printApp(ctx, a, w, x)
 				for _, e := range h {
 					fmt.Fprintf(w, "%s  %s %s\n", when(e.At), sanitize.Terminal(e.Action), sanitize.Terminal(e.Detail))
 				}
@@ -205,7 +213,11 @@ func appCmd() *cobra.Command {
 			return emit(c, map[string]any{"schema_version": model.SchemaVersion, "suggestions": s}, func(w io.Writer) {
 				var rows [][]string
 				for _, x := range s {
-					rows = append(rows, []string{strings.Join(x.EndpointIDs, " "), x.Reason})
+					var where []string
+					for _, id := range x.EndpointIDs {
+						where = append(where, id+" "+address(ctx, a, id))
+					}
+					rows = append(rows, []string{strings.Join(where, ", "), x.Reason})
 				}
 				table(w, "ENDPOINTS|REASON", rows)
 			})

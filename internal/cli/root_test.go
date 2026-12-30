@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 func run(t *testing.T, args ...string) (code int, out, errOut string) {
@@ -61,4 +64,25 @@ func TestInterfacesJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &v); err != nil || v.SchemaVersion != 1 || len(v.Interfaces) == 0 || v.Interfaces[0].Scannable == nil {
 		t.Fatalf("%v: %s", err, out)
 	}
+}
+
+// The documentation names every command there is.
+func TestCommandsAreDocumented(t *testing.T) {
+	b, err := os.ReadFile("../../docs/CLI.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, x := range c.Commands() {
+			if x.Name() == "help" || x.Name() == "completion" {
+				continue
+			}
+			if !x.HasSubCommands() && !strings.Contains(string(b), "`"+x.CommandPath()) {
+				t.Errorf("docs/CLI.md does not have %s", x.CommandPath())
+			}
+			walk(x)
+		}
+	}
+	walk(newRoot())
 }

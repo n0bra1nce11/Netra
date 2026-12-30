@@ -8,7 +8,7 @@ PKGS      := ./...
 lab:
 	scripts/lab.sh $(GO) test -count=1 -v ./internal/lab
 
-.PHONY: lab build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses clean
+.PHONY: lab build test race vet fmt-check check web web-check e2e fuzz bench release smoke vuln licenses licenses-check clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/netra ./cmd/netra
@@ -54,11 +54,22 @@ FUZZTIME ?= 60s
 fuzz:
 	scripts/fuzz.sh $(FUZZTIME)
 
-# Later milestones fill these in. Until then they fail rather than pretend.
-release smoke licenses:
-	@echo "target '$@' is not implemented yet" >&2; exit 1
+# The licence texts of everything inside the program.
+licenses: web/node_modules
+	scripts/licenses.sh
 
-check: fmt-check vet test race lab web-check e2e
+licenses-check: web/node_modules
+	scripts/licenses.sh --check
+
+# The archive and its checksum in dist/, from the current commit.
+release:
+	scripts/package.sh
+
+# Tries the archive in dist/ in the lab.
+smoke:
+	scripts/smoke.sh
+
+check: fmt-check vet licenses-check test race lab web-check e2e
 
 clean:
 	rm -rf bin dist
