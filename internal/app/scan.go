@@ -43,7 +43,8 @@ func (a *App) Profiles() []model.Profile {
 
 // Preview computes what a scan would do. It sends nothing.
 func (a *App) Preview(ctx context.Context, s model.Scope, p model.Profile) (model.Plan, error) {
-	return a.policy.Preview(ctx, s, p)
+	plan, err := a.policy.Preview(ctx, s, p)
+	return plan, asInput(err)
 }
 
 // Approve records the user's approval of exactly the plan they were shown:
@@ -56,7 +57,7 @@ func (a *App) Approve(ctx context.Context, s model.Scope, p model.Profile, diges
 			return model.Approval{}, err
 		}
 	}
-	plan, err := a.policy.Preview(ctx, s, p)
+	plan, err := a.Preview(ctx, s, p)
 	if err != nil {
 		return model.Approval{}, err
 	}
@@ -65,7 +66,7 @@ func (a *App) Approve(ctx context.Context, s model.Scope, p model.Profile, diges
 	}
 	ap, err := a.policy.Authorize(plan, ack)
 	if err != nil {
-		return model.Approval{}, err
+		return model.Approval{}, asInput(err)
 	}
 	return ap, a.Store.SaveApproval(ctx, ap)
 }
@@ -286,7 +287,7 @@ func (a *App) diff(ctx context.Context, find func(context.Context, model.Run) (m
 func (a *App) Import(ctx context.Context, r io.Reader) (model.Run, error) {
 	run, obs, err := adapter.Import(ctx, r, adapter.DefaultLimits())
 	if err != nil {
-		return model.Run{}, err
+		return model.Run{}, asInput(err)
 	}
 	return run, a.save(ctx, run, obs)
 }

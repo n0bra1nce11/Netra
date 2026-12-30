@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Netra report</title>
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; color: #1a1f24; background: #fff; max-width: 75rem; margin: 2rem auto; padding: 0 1rem; }
+h1, h2 { line-height: 1.2; } h2 { margin-top: 2.5rem; border-bottom: 1px solid #c9d1d9; padding-bottom: .3rem; }
+.wrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid #dfe4e8; overflow-wrap: anywhere; }
+th { background: #f3f5f7; } .note { color: #4b5660; }
+@media print { body { margin: 0; max-width: none; } }
+</style>
+</head>
+<body>
+<h1>Netra report</h1>
+<p class="note">Created {{stamp .GeneratedAt}} by {{.Generator}}.{{if .Minimized}} Some details were left out when the report was exported.{{end}} It describes what one computer observed at the given times. It is not a complete inventory.</p>
+<h2>Limitations</h2>
+<ul>{{range .Limitations}}<li>{{.}}</li>{{end}}</ul>
+<h2>Runs</h2>
+{{range .Runs}}<h3>{{if .ScopeName}}{{.ScopeName}}, {{end}}{{stamp .StartedAt}}</h3>
+<p>State: {{.State}}. Source: {{.Source}}. Profile: {{.Profile}}. {{.Coverage.Attempted}} of {{.Coverage.Planned}} planned attempts were made.{{if .Coverage.Reason}} Note: {{.Coverage.Reason}}.{{end}}</p>
+<p>Methods: {{join .Coverage.Methods}}. Ports: {{ports .Coverage.Ports}}.{{if .Coverage.Vantage}} Seen from {{.Coverage.Vantage}}.{{end}}</p>
+<div class="wrap"><table><thead><tr><th>Address</th><th>Host</th><th>Open</th><th>Refused</th><th>No answer</th><th>Untested</th></tr></thead><tbody>
+{{range .Coverage.Targets}}<tr><td>{{.Address}}</td><td>{{.Host}}</td><td>{{ports .Open}}</td><td>{{ports .Closed}}</td><td>{{ports .NoResponse}}</td><td>{{ports .Untested}}</td></tr>
+{{end}}</tbody></table></div>
+{{else}}<p>None.</p>{{end}}
+<h2>Findings</h2>
+<p class="note">Findings are observations that deserve a look. They are not a list of vulnerabilities.</p>
+{{if .Findings}}<div class="wrap"><table><thead><tr><th>Level</th><th>Finding</th><th>Where</th><th>Evidence</th><th>Confidence</th><th>Limitation</th><th>Recommendation</th></tr></thead><tbody>
+{{range .Findings}}<tr><td>{{.Level}}</td><td>{{.Title}}<br><span class="note">{{.Rule}} revision {{.RuleRevision}}</span></td><td>{{.Address}} {{port .Port}} {{.Hostname}}</td><td>{{.Evidence}}</td><td>{{.Confidence}}</td><td>{{.Limitation}}</td><td>{{.Recommendation}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>None.</p>{{end}}
+<h2>Changes</h2>
+{{if .Changes}}<div class="wrap"><table><thead><tr><th>Change</th><th>Subject</th><th>Where</th><th>Before</th><th>After</th><th>Meaning</th></tr></thead><tbody>
+{{range .Changes}}<tr><td>{{.Kind}}</td><td>{{.Subject}}</td><td>{{.Address}} {{port .Port}} {{.Hostname}}</td><td>{{.Before}}</td><td>{{.After}}</td><td>{{.Detail}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>None recorded.</p>{{end}}
+<h2>Observations</h2>
+{{if .Observations}}<div class="wrap"><table><thead><tr><th>Address</th><th>Port</th><th>Host name</th><th>What</th><th>State</th><th>Detail</th><th>Confidence</th><th>Method</th><th>Time</th></tr></thead><tbody>
+{{range .Observations}}<tr><td>{{.Address}}</td><td>{{port .Port}}</td><td>{{.Hostname}}</td><td>{{name .Observation}}</td><td>{{state .Observation}}</td><td>{{detail .Observation}}</td><td>{{confidence .Observation}}</td><td>{{.Evidence.Method}}</td><td>{{stamp .Evidence.ObservedAt}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>None.</p>{{end}}
+{{if .Applications}}<h2>Applications</h2>
+<p class="note">Entered by the user, not observed.</p>
+<div class="wrap"><table><thead><tr><th>Name</th><th>Owner</th><th>Team</th><th>Description</th></tr></thead><tbody>
+{{range .Applications}}<tr><td>{{.Name}}</td><td>{{.Owner}}</td><td>{{.Team}}</td><td>{{.Description}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+</body>
+</html>

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
+	"github.com/n0bra1nce11/Netra/internal/policy"
 	"github.com/n0bra1nce11/Netra/internal/registry"
 	"github.com/n0bra1nce11/Netra/internal/storage"
 )
@@ -19,18 +21,27 @@ type InputError struct{ msg string }
 
 func (e *InputError) Error() string { return e.msg }
 
-func inputf(format string, a ...any) error { return &InputError{fmt.Sprintf(format, a...)} }
+// asInput marks an error as the user's to correct, unless it is a refusal.
+func asInput(err error) error {
+	if err == nil || errors.Is(err, policy.ErrDenied) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	return &InputError{err.Error()}
+}
+
+// Inputf returns an InputError.
+func Inputf(format string, a ...any) error { return &InputError{fmt.Sprintf(format, a...)} }
 
 // clean checks a line of text the user entered.
 func clean(name, s string, limit int, empty bool) (string, error) {
 	s = strings.TrimSpace(s)
 	switch {
 	case s == "" && !empty:
-		return s, inputf("the %s is missing", name)
+		return s, Inputf("the %s is missing", name)
 	case len(s) > limit:
-		return s, inputf("the %s is longer than %d bytes", name, limit)
+		return s, Inputf("the %s is longer than %d bytes", name, limit)
 	case !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }):
-		return s, inputf("the %s has characters that cannot be shown", name)
+		return s, Inputf("the %s has characters that cannot be shown", name)
 	}
 	return s, nil
 }
@@ -54,7 +65,7 @@ func (a *App) DeleteRun(ctx context.Context, id string) error { return a.Store.D
 // Prune removes runs older than age.
 func (a *App) Prune(ctx context.Context, age time.Duration) (int, error) {
 	if age < 24*time.Hour {
-		return 0, inputf("the age must be at least one day")
+		return 0, Inputf("the age must be at least one day")
 	}
 	return a.Store.DeleteRunsBefore(ctx, a.Now().Add(-age))
 }
@@ -137,7 +148,7 @@ func (a *App) SaveApplication(ctx context.Context, x model.Application) (model.A
 		}
 	}
 	if len(x.Tags) > 20 {
-		return x, inputf("an application can have at most 20 tags")
+		return x, Inputf("an application can have at most 20 tags")
 	}
 	tags := []string{}
 	for _, t := range x.Tags {

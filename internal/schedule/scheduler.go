@@ -14,7 +14,8 @@ import (
 	"github.com/n0bra1nce11/Netra/internal/policy"
 )
 
-const maxInterval = 30 * 24 * time.Hour
+// MaxInterval is the longest time between two runs of a schedule.
+const MaxInterval = 30 * 24 * time.Hour
 
 // Store is where schedules and their history live.
 type Store interface {
@@ -55,8 +56,8 @@ func (s *Scheduler) event(ctx context.Context, id string, at time.Time, event, d
 // Enable stores a schedule under a valid approval. It is also how a paused
 // schedule is confirmed again.
 func (s *Scheduler) Enable(ctx context.Context, x model.Schedule, a model.Approval, now time.Time) error {
-	if x.Interval < s.min || x.Interval > maxInterval {
-		return fmt.Errorf("the interval must be from %s to %s", s.min, maxInterval)
+	if x.Interval < s.min || x.Interval > MaxInterval {
+		return fmt.Errorf("the interval must be from %s to %s", s.min, MaxInterval)
 	}
 	if err := s.check(ctx, a); err != nil {
 		return err

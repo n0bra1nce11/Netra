@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
+	"github.com/n0bra1nce11/Netra/internal/schedule"
 	"github.com/n0bra1nce11/Netra/internal/storage"
 )
 
@@ -104,8 +105,11 @@ func (a *App) SaveSchedule(ctx context.Context, s model.Schedule, approvalID str
 			return s, err
 		}
 		if len(all) >= 100 {
-			return s, errors.New("there are 100 schedules already; delete one first")
+			return s, Inputf("there are 100 schedules already; delete one first")
 		}
+	}
+	if s.Interval < a.Config.MinInterval || s.Interval > schedule.MaxInterval {
+		return s, Inputf("the interval must be from %s to %s", a.Config.MinInterval, schedule.MaxInterval)
 	}
 	ap, err := a.Store.Approval(ctx, approvalID)
 	if err != nil {
