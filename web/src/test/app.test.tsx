@@ -1,0 +1,353 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { expect, test } from 'vitest';
+import { App } from '../app/App';
+import { approval, device, fakeServer, job, page, plan, run, service, status, type Call } from './server';
+
+const eth = { name: 'eth0', index: 2, kind: 'ethernet', up: true, prefixes: ['10.0.0.2/24'], has_ipv6: false, scannable: true };
+const tun = { name: 'tun0', index: 3, kind: 'tunnel', up: true, prefixes: ['10.9.0.2/24'], has_ipv6: false, scannable: false, reason: 'a VPN tunnel' };
+const quick = { name: 'quick', description: 'A few ports', ports: [80, 443], methods: ['tcp-connect', 'http'], budget: plan.budget };
+const scans = {
+  'GET /interfaces': { body: { interfaces: [eth, tun] } },
+  'GET /profiles': { body: { profiles: [quick] } },
+  'GET /approvals': { body: { approvals: [approval] } },
+  'GET /jobs': { body: { jobs: [] } },
+  'POST /scopes/preview': { body: plan },
+  'POST /scopes/approve': { status: 201, body: approval },
+  'POST /scans': { status: 202, body: job },
+};
+
+const web = { scheme: 'https', status: 200, title: '<img src=x onerror=alert(1)>', headers: { server: 'nginx' } };
+const endpoint = { id: 'e1', network_id: 'n', scheme: 'https', address: '10.0.0.5', port: 8443, url: 'https://10.0.0.5:8443/', state: 'open', web, first_seen: run.started_at, last_seen: run.started_at, last_checked: run.started_at, last_run_id: 'r1' };
+const other = { ...endpoint, id: 'e2', port: 9443, url: 'https://10.0.0.5:9443/', web: { ...web, title: 'Wiki' } };
+const wiki = { id: 'a1', name: 'Wiki', links: [], tags: ['docs'], bookmarked: false, created_at: run.started_at, updated_at: run.started_at };
+
+function open(hash: string) {
+  sessionStorage.setItem('netra-key', 'the-key');
+  history.replaceState(null, '', '/#' + hash);
+  render(<App />);
+}
+const sent = (calls: Call[], method: string, path: string) => calls.filter((c) => c.method === method && c.path === path);
+
+test('the launch token leaves the address bar before anything else happens', async () => {
+  const calls = fakeServer({});
+  history.replaceState(null, '', '/#token=secret-token');
+  const before = history.length;
+  render(<App />);
+  expect(location.href).not.toContain('secret-token');
+  expect(history.length).toBe(before);
+  await screen.findByRole('heading', { name: 'Overview' });
+  expect(sent(calls, 'POST', '/session')).toHaveLength(1);
+  expect(sent(calls, 'POST', '/session')[0]?.body).toEqual({ token: 'secret-token' });
+  expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('secret-token');
+  expect(calls.filter((c) => c.path !== '/session').every((c) => c.key === 'the-key')).toBe(true);
+});
+
+test('without a session it says how to get one and shows no data', async () => {
+  const calls = fakeServer({});
+  render(<App />);
+  expect(await screen.findByText('netra open')).toBeTruthy();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(calls).toHaveLength(0);
+});
+
+test('a session that ends leads back to the closed page', async () => {
+  fakeServer({ 'GET /status': { status: 401, body: { code: 'session', error: 'x' } } });
+  open('/devices');
+  expect(await screen.findByText('netra open')).toBeTruthy();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(sessionStorage.getItem('netra-key')).toBeNull();
+});
+
+test('a launch link pasted into a closed page opens it', async () => {
+  const calls = fakeServer({});
+  render(<App />);
+  await screen.findByText('netra open');
+  location.hash = '#token=pasted';
+  expect(await screen.findByRole('navigation')).toBeTruthy();
+  expect(location.href).not.toContain('pasted');
+  expect(sent(calls, 'POST', '/session')[0]?.body).toEqual({ token: 'pasted' });
+});
+
+test('a scan that failed before it began says so', async () => {
+  const failed = { ...job, state: 'failed', finished_at: run.started_at, error: 'another Netra process is scanning' };
+  fakeServer({ ...scans, 'GET /status': { body: { ...status, jobs: [failed] } } });
+  open('/scans');
+  const a = await screen.findByRole('alert');
+  expect(a.textContent).toContain('another Netra process is scanning');
+  await userEvent.click(within(a).getByRole('button', { name: 'Dismiss' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('what could not be loaded is not called empty', async () => {
+  const broken = { status: 500, body: { code: 'internal', error: 'broken' } };
+  fakeServer({ 'GET /runs': { body: page([run]) }, 'GET /findings': broken, 'GET /changes': broken });
+  open('/overview');
+  await screen.findByText('Latest runs');
+  await waitFor(() => expect(screen.getAllByText('broken').length).toBeGreaterThan(1));
+  expect(screen.queryByText(/No findings|No changes/)).toBeNull();
+});
+
+test('an emptied last page leads to the one before it', async () => {
+  const runs = (c: Call) => {
+    const offset = Number(new URLSearchParams(c.path.split('?')[1]).get('offset'));
+    return { body: { schema_version: 1, items: offset ? [] : [run], total: 25, limit: 25, offset } };
+  };
+  let total = 26;
+  fakeServer({ 'GET /changes': { body: page([]) }, 'GET /baselines': { body: { baselines: {} } }, 'DELETE /runs/r1': () => { total = 25; return { status: 204 }; },
+    'GET /runs': (c) => (total === 26 ? { body: { schema_version: 1, items: [run], total, limit: 25, offset: Number(new URLSearchParams(c.path.split('?')[1]).get('offset')) } } : runs(c)) });
+  open('/history');
+  await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByText('26 to 26 of 26');
+  await userEvent.click(screen.getByRole('button', { name: /^Delete the run/ }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(await screen.findByRole('button', { name: /^Delete the run/ })).toBeTruthy();
+  expect(screen.queryByText('No runs yet')).toBeNull();
+});
+
+test('a cut topology does not claim closed ports', async () => {
+  const net = { id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [], endpoints: [], total_devices: 1, total_services: 501, total_endpoints: 0 };
+  fakeServer({ 'GET /topology': { body: { networks: [net] } }, 'GET /services': { body: page([{ ...service, state: 'open' }]) } });
+  open('/topology');
+  const d = await screen.findByRole('button', { name: /10\.0\.0\.5/ });
+  expect(d.textContent).not.toContain('no open port');
+  await userEvent.click(d);
+  expect(await screen.findByText('redis')).toBeTruthy();
+});
+
+test('an approval made before a scan was refused is not repeated', async () => {
+  const calls = fakeServer({ ...scans, 'POST /scans': { status: 429, body: { code: 'busy', error: 'too many jobs' } } });
+  open('/scans');
+  const d = await fillScope();
+  await userEvent.click(within(d).getByRole('checkbox', { name: /I am authorised/ }));
+  await userEvent.click(within(d).getByRole('button', { name: 'Approve and scan' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('too many jobs');
+  await waitFor(() => expect(calls.filter((c) => c.path.startsWith('/approvals?')).length).toBeGreaterThan(1));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sent(calls, 'POST', '/scopes/approve')).toHaveLength(1);
+});
+
+test('a used launch link is explained', async () => {
+  fakeServer({ 'POST /session': { status: 401, body: { code: 'session', error: 'The link is not valid any more.' } } });
+  history.replaceState(null, '', '/#token=old');
+  render(<App />);
+  expect(await screen.findByText(/not valid any more/)).toBeTruthy();
+});
+
+async function fillScope() {
+  await screen.findByRole('option', { name: /eth0/ });
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  await userEvent.type(screen.getByLabelText('Targets'), '10.0.0.5, 10.0.0.6');
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  return screen.findByRole('dialog');
+}
+
+test('a preview sends no scan, and a scan needs the statement', async () => {
+  const calls = fakeServer(scans);
+  open('/scans');
+  const dialog = await fillScope();
+  expect(sent(calls, 'POST', '/scopes/preview')).toHaveLength(1);
+  expect(within(dialog).getByText(/4 connection attempts/)).toBeTruthy();
+  expect(within(dialog).getByText('A test warning')).toBeTruthy();
+  const go = within(dialog).getByRole('button', { name: 'Approve and scan' });
+  expect(go).toHaveProperty('disabled', true);
+  expect(sent(calls, 'POST', '/scopes/approve')).toHaveLength(0);
+  expect(sent(calls, 'POST', '/scans')).toHaveLength(0);
+  await userEvent.click(within(dialog).getByRole('checkbox', { name: /I am authorised/ }));
+  await userEvent.click(go);
+  await waitFor(() => expect(sent(calls, 'POST', '/scans')).toHaveLength(1));
+  expect(sent(calls, 'POST', '/scopes/approve')[0]?.body).toMatchObject({ digest: 'digest-1', acknowledgement: { authorized: true } });
+  expect(sent(calls, 'POST', '/scans')[0]?.body).toEqual({ approval_id: 'ap1' });
+});
+
+test('leaving the dialog approves nothing', async () => {
+  const calls = fakeServer(scans);
+  open('/scans');
+  await fillScope();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(sent(calls, 'POST', '/scopes/approve')).toHaveLength(0);
+});
+
+test('interfaces Netra refuses cannot be chosen and say why', async () => {
+  fakeServer(scans);
+  open('/scans');
+  const o = await screen.findByRole('option', { name: /tun0/ });
+  expect(o).toHaveProperty('disabled', true);
+  expect(o.textContent).toContain('a VPN tunnel');
+});
+
+test('errors of the API are shown as they are', async () => {
+  fakeServer({ ...scans, 'POST /scopes/preview': { status: 400, body: { code: 'input', error: '8.8.8.8 is not inside 10.0.0.0/8' } } });
+  open('/scans');
+  await screen.findByRole('option', { name: /eth0/ });
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  await userEvent.type(screen.getByLabelText('Targets'), '8.8.8.8');
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('8.8.8.8 is not inside');
+});
+
+test('a running job shows progress and can be cancelled', async () => {
+  const calls = fakeServer({ ...scans, 'GET /status': { body: { ...status, jobs: [job] } }, 'POST /jobs/j1/cancel': { status: 204 } });
+  open('/scans');
+  const bar = await screen.findByRole('progressbar');
+  expect(bar.getAttribute('aria-valuenow')).toBe('1');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel scan' }));
+  expect(sent(calls, 'POST', '/jobs/j1/cancel')).toHaveLength(1);
+});
+
+test('no answer, untested and inferred are not shown as closed, gone or certain', async () => {
+  fakeServer({ 'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) } });
+  open('/devices');
+  expect(await screen.findByText('No answer')).toBeTruthy();
+  expect(screen.queryByText(/offline|gone|down/i)).toBeNull();
+  location.hash = '/services';
+  expect(await screen.findByText('Not tested')).toBeTruthy();
+  expect(screen.getByText(/Inferred from the port/)).toBeTruthy();
+});
+
+test('empty lists say what to do and invent nothing', async () => {
+  fakeServer({ 'GET /devices': { body: page([]) } });
+  open('/devices');
+  expect(await screen.findByText(/No devices yet/)).toBeTruthy();
+});
+
+const registry = {
+  'GET /endpoints': { body: page([endpoint, other]) }, 'GET /applications': { body: page([wiki]) },
+  'GET /suggestions': { body: { suggestions: [{ endpoint_ids: ['e1', 'e2'], reason: 'they have the same title', confidence: 'inferred' }] } },
+  'PUT /applications/a1/links/e1': { status: 204 },
+};
+
+test('hostile titles are text, and links open only after confirmation', async () => {
+  fakeServer(registry);
+  open('/applications');
+  expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeTruthy();
+  expect(document.querySelector('img')).toBeNull();
+  expect(document.querySelector('a[href^="https://10.0.0.5"]')).toBeNull();
+  await userEvent.click(screen.getAllByRole('button', { name: /^Open/ })[0] as HTMLElement);
+  const link = within(await screen.findByRole('dialog')).getByRole('link', { name: /Open in a new tab/ });
+  expect(link.getAttribute('href')).toBe('https://10.0.0.5:8443/');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+});
+
+test('unsafe addresses never become links', async () => {
+  fakeServer({ ...registry, 'GET /endpoints': { body: page([{ ...endpoint, url: 'javascript:alert(1)' }]) } });
+  open('/applications');
+  await screen.findByText('<img src=x onerror=alert(1)>');
+  expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
+});
+
+test('endpoints are linked to an application only by the user', async () => {
+  const calls = fakeServer(registry);
+  open('/applications');
+  expect(await screen.findByText(/they have the same title/)).toBeTruthy();
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+  await userEvent.click(screen.getAllByRole('button', { name: /^Assign/ })[0] as HTMLElement);
+  const d = await screen.findByRole('dialog');
+  await userEvent.selectOptions(within(d).getByLabelText('Application'), 'a1');
+  await userEvent.type(within(d).getByLabelText('Environment'), 'test');
+  await userEvent.click(within(d).getByRole('button', { name: 'Assign' }));
+  await waitFor(() => expect(sent(calls, 'PUT', '/applications/a1/links/e1')[0]?.body).toEqual({ environment: 'test' }));
+});
+
+test('monitoring shows why a schedule is paused and starts only on request', async () => {
+  const s = { id: 'x1', name: 'Nightly', approval_id: 'ap1', interval_ns: 36e11, state: 'paused', reason: 'the route changed', created_at: run.started_at, missed: 2 };
+  const calls = fakeServer({ 'GET /schedules': { body: { schedules: [s] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /approvals': { body: { approvals: [approval] } }, 'POST /monitor/start': { status: 204 } });
+  open('/monitoring');
+  expect(await screen.findByText(/the route changed/)).toBeTruthy();
+  expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+  await userEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
+  await waitFor(() => expect(sent(calls, 'POST', '/monitor/start')).toHaveLength(1));
+});
+
+test('a report hides addresses and names unless chosen', async () => {
+  const calls = fakeServer({ 'GET /runs': { body: page([run]) }, 'POST /reports': { body: {} } });
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => undefined;
+  open('/reports');
+  await userEvent.click(await screen.findByRole('checkbox', { name: /Office/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  await waitFor(() => expect(sent(calls, 'POST', '/reports')[0]?.body).toEqual({ run_ids: ['r1'], format: 'json', addresses: false, names: false }));
+});
+
+const change = { id: 'c1', kind: 'unknown', subject: 'service', address: '10.0.0.5', port: 80, detail: 'was open; the later run did not test it', before_run_id: 'r0', after_run_id: 'r1', detected_at: run.started_at, acknowledged: false };
+const finding = { id: 'f1', rule: 'plaintext-http', rule_revision: 1, level: 'info', title: 'Web page without encryption', address: '10.0.0.5', port: 80, run_id: 'r1', evidence_ids: [], evidence: 'E', confidence: 'observed', observed_at: run.started_at, applicability: 'A', limitation: 'L', recommendation: 'R', acknowledged: false, occurrences: 1 };
+const everything = {
+  ...scans, ...registry,
+  'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) }, 'GET /runs': { body: page([run]) }, 'GET /changes': { body: page([change]) }, 'GET /findings': { body: page([finding]) },
+  'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /doctor': { body: { checks: [{ name: 'storage', ok: true, detail: 'fine' }] } },
+  'GET /settings': { body: { version: { version: '1.0.0', commit: 'abc', go: 'go1', platform: 'linux/amd64' }, state_dir: '/x', port: 9878, budget: plan.budget, min_interval_ns: 9e11, adapter: { tool: 'nmap', installed: false, reason: 'import only' }, restart: true, saved: [{ name: 'attempts_per_second', value: '20', default: '20' }, { name: 'run_timeout', value: '10m', default: '10m' }] } },
+  'GET /topology': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [service], endpoints: [endpoint], total_devices: 1 }] } },
+};
+
+test('the topology says that it is logical', async () => {
+  fakeServer(everything);
+  open('/topology');
+  expect(await screen.findByText(/does not show cables, switches or access points/)).toBeTruthy();
+});
+
+test('partial runs and unknown changes are labelled', async () => {
+  fakeServer(everything);
+  open('/history');
+  expect(await screen.findByText('Partial')).toBeTruthy();
+  expect(screen.getByText('Unknown')).toBeTruthy();
+  expect(screen.getByText(/the later run did not test it/)).toBeTruthy();
+});
+
+test.each(['overview', 'scans', 'devices', 'services', 'applications', 'topology', 'history', 'monitoring', 'exposure', 'reports', 'settings'])('%s has no detectable accessibility problem', async (p) => {
+  fakeServer(everything);
+  open('/' + p);
+  await screen.findByRole('heading', { level: 1 });
+  await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
+  expect(document.title).toContain('Netra');
+  const r = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } }); // checked in a real browser
+  expect(r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.html).join(' '))).toEqual([]);
+});
+
+test('settings are changed only within what the server accepts', async () => {
+  let ok = false;
+  const calls = fakeServer({ ...everything, 'PUT /settings': () => (ok ? { status: 204 } : { status: 400, body: { code: 'input', error: 'attempts_per_second must be from 1 to 50' } }) });
+  open('/settings');
+  expect(await screen.findByText(/The saved settings differ/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('button', { name: 'Change' }));
+  const d = await screen.findByRole('dialog');
+  const field = within(d).getByLabelText('Attempts per second');
+  await userEvent.clear(field);
+  await userEvent.type(field, '500');
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('from 1 to 50');
+  ok = true;
+  await userEvent.clear(field);
+  await userEvent.type(field, '5');
+  await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(sent(calls, 'PUT', '/settings').at(-1)?.body).toEqual({ attempts_per_second: '5' }); // only what changed
+});
+
+test('a network gets a name, and lists use it when there are several', async () => {
+  const one = { id: 'n', identity: plan.network, last_run_at: run.started_at, name: 'Head office' };
+  const calls = fakeServer({ ...everything, 'GET /networks': { body: { networks: [one, { ...one, id: 'm', name: '' }] } }, 'PUT /networks/n': { status: 204 } });
+  open('/topology');
+  await userEvent.click(await screen.findByRole('button', { name: 'Name 10.0.0.0/24' }));
+  await userEvent.type(screen.getByLabelText('Your name for this network'), 'Head office');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(sent(calls, 'PUT', '/networks/n')[0]?.body).toEqual({ name: 'Head office' }));
+  location.hash = '/devices';
+  expect(await screen.findByRole('cell', { name: 'Head office' })).toBeTruthy();
+});
+
+test('a schedule that could never run is not offered', async () => {
+  const soon = { ...approval, expires_at: new Date(Date.now() + 8 * 36e5).toISOString() };
+  fakeServer({ 'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /approvals': { body: { approvals: [soon] } } });
+  open('/monitoring');
+  await userEvent.click(await screen.findByRole('button', { name: 'Add a schedule' }));
+  await userEvent.type(screen.getByLabelText('Name'), 'Daily');
+  await userEvent.selectOptions(screen.getByLabelText('Approval'), 'ap1');
+  const enable = screen.getByRole('button', { name: 'Enable' });
+  expect(enable).toHaveProperty('disabled', false);
+  await userEvent.selectOptions(screen.getByLabelText('Repeat every'), '1440');
+  expect(enable).toHaveProperty('disabled', true);
+  expect(screen.getByRole('alert').textContent).toContain('ends before the first scan');
+});

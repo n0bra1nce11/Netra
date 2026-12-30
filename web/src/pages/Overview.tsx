@@ -1,0 +1,84 @@
+import { useContext, type ReactNode } from 'react';
+import { useApi } from '../api/hooks';
+import type { Change, Device, Endpoint, Finding, Page, Run, Service } from '../api/types';
+import { Live } from '../app/live';
+import { count, when, where } from '../components/format';
+import { Jobs } from '../components/Jobs';
+import { Kind, LevelMark, RunState } from '../components/states';
+import { Empty, Heading, Loading, Panel, Problem } from '../components/ui';
+
+function Figure({ name, value, href, note }: { name: string; value: number | undefined; href: string; note: string }) {
+  return (
+    <a href={href} className="block bg-panel px-4 py-3.5 hover:bg-accent-wash">
+      <span className="block text-sm text-soft">{name}</span>
+      <span className="block text-3xl font-semibold tracking-tight">{value ?? '–'}</span>
+      <span className="block text-xs text-soft">{note}</span>
+    </a>
+  );
+}
+
+function Rows<T extends { id: string }>({ items, row }: { items: T[]; row: (x: T) => ReactNode }) {
+  return <ul className="divide-y divide-line">{items.map((x) => <li key={x.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-sm">{row(x)}</li>)}</ul>;
+}
+
+export function Overview() {
+  const { status } = useContext(Live);
+  const devices = useApi<Page<Device>>('/devices?limit=1');
+  const services = useApi<Page<Service>>('/services?limit=1');
+  const endpoints = useApi<Page<Endpoint>>('/endpoints?limit=1');
+  const runs = useApi<Page<Run>>('/runs?limit=5');
+  const changes = useApi<Page<Change>>('/changes?limit=6');
+  const findings = useApi<Page<Finding>>('/findings?limit=6');
+  const fresh = findings.data?.items.filter((f) => !f.stale) ?? [];
+  if (runs.data?.total === 0) {
+    return (
+      <>
+        <Heading title="Overview">Nothing has been scanned from this computer yet.</Heading>
+        <Jobs />
+        <Panel title="Three steps to a first inventory">
+          <ol className="divide-y divide-line">
+            {[
+              ['Choose a scope', 'Pick the interface and enter private addresses you are authorised to scan.'],
+              ['Read the preview', 'It lists every address, port and limit. Nothing is sent until you approve it.'],
+              ['Look at what answered', 'Name devices, assign web endpoints to applications, and set a baseline to notice changes.'],
+            ].map(([t, d], i) => (
+              <li key={t} className="flex gap-4 px-4 py-4">
+                <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-wash text-sm font-semibold">{i + 1}</span>
+                <span><span className="block font-medium">{t}</span><span className="block text-sm text-soft">{d}</span></span>
+              </li>
+            ))}
+          </ol>
+          <p className="border-t border-line px-4 py-3"><a href="#/scans" className="font-medium text-accent underline">Prepare the first scan</a></p>
+        </Panel>
+      </>
+    );
+  }
+  return (
+    <>
+      <Heading title="Overview">What answered this computer in past scans, and what changed since.</Heading>
+      <div className="space-y-5">
+        <Problem text={devices.error ?? services.error ?? endpoints.error ?? runs.error} />
+        <Jobs />
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+          <Figure name="Devices" value={devices.data?.total} href="#/devices" note="recorded, on all networks" />
+          <Figure name="Services" value={services.data?.total} href="#/services" note="ports that were open once" />
+          <Figure name="Web endpoints" value={endpoints.data?.total} href="#/applications" note="pages that answered" />
+          <Figure name="To review" value={status ? status.open_findings + status.open_changes : undefined} href="#/exposure" note={status ? `${count(status.open_findings, 'finding')}, ${count(status.open_changes, 'change')}` : ''} />
+        </div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Panel title="Worth a look" actions={<a href="#/exposure" className="text-sm font-medium text-accent underline">All findings</a>}>
+            {findings.error ? <div className="p-4"><Problem text={findings.error} /></div> : !findings.data ? <Loading /> : fresh.length === 0 ? <Empty title="No findings">Findings point at things a person should look at. They are not a security verdict.</Empty> :
+              <Rows items={fresh} row={(f) => <><span className="min-w-0 break-words"><span className="font-medium">{f.title}</span> <span className="mono text-soft">{where(f)}</span></span><LevelMark level={f.level} /></>} />}
+          </Panel>
+          <Panel title="Latest changes" actions={<a href="#/history" className="text-sm font-medium text-accent underline">History</a>}>
+            {changes.error ? <div className="p-4"><Problem text={changes.error} /></div> : !changes.data ? <Loading /> : !changes.data.items.length ? <Empty title="No changes">Changes appear after the second scan of the same scope.</Empty> :
+              <Rows items={changes.data.items} row={(c) => <><span className="mono min-w-0 break-words">{where(c)}</span><span className="flex gap-3 text-soft"><Kind kind={c.kind} /><span>{when(c.detected_at)}</span></span></>} />}
+          </Panel>
+        </div>
+        <Panel title="Latest runs">
+          {!runs.data ? !runs.error && <Loading /> : <Rows items={runs.data.items} row={(r) => <><span className="font-medium">{r.scope_name || r.profile || 'Scan'} <span className="font-normal text-soft">{when(r.started_at)}</span></span><span className="flex gap-4"><span className="text-soft">{r.coverage.attempted} of {r.coverage.planned} attempts</span><RunState state={r.state} /></span></>} />}
+        </Panel>
+      </div>
+    </>
+  );
+}

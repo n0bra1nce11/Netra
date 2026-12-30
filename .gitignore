@@ -1,5 +1,6 @@
 /bin/
 /dist/
+/web/dist/
 /web/node_modules/
 /web/test-results/
 /web/playwright-report/
@@ -12,3 +13,5 @@
 *.out
 .env*
 .DS_Store
+/internal/webui/dist/*
+!/internal/webui/dist/README
