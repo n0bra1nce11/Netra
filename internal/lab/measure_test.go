@@ -97,10 +97,12 @@ func TestMeasure(t *testing.T) {
 		k, _ := strconv.Atoi(f[12])
 		return u + k
 	}
+	time.Sleep(5 * time.Second) // the kernel still asks for the hosts of the last scan
 	fixture(t, "/reset")
 	before := ticks()
 	time.Sleep(20 * time.Second)
 	used := ticks() - before
+	seen := fixture(t, "/trace").Seen
 	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", st.Status.PID))
 	rss := ""
 	for l := range strings.Lines(string(b)) {
@@ -108,6 +110,6 @@ func TestMeasure(t *testing.T) {
 			rss = strings.TrimSpace(v)
 		}
 	}
-	report("background process, monitoring on and idle for 20 s", fmt.Sprintf("%s resident, %d ms of processor time, packets that reached the network: %v", rss, used*10, fixture(t, "/trace").Seen))
+	report("background process, monitoring on and idle for 20 s", fmt.Sprintf("%s resident, %d ms of processor time, %d kinds of packets sent %v", rss, used*10, len(seen), seen))
 	run("stop")
 }
