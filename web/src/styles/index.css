@@ -1,0 +1,118 @@
+@import 'tailwindcss' source('../');
+
+/* An instrument panel: quiet slate surfaces, one teal accent for what can be
+   acted on, and state colours that always come with a shape and a word. */
+:root {
+  color-scheme: light;
+  --c-page: #eef3f4;
+  --c-panel: #ffffff;
+  --c-sunken: #f4f7f8;
+  --c-line: #d3dde0;
+  --c-control: #738a92;
+  --c-ink: #10262e;
+  --c-soft: #47606a;
+  --c-accent: #0b5f70;
+  --c-accent-ink: #ffffff;
+  --c-accent-wash: #dcedf0;
+  --c-rail: #0c2831;
+  --c-rail-ink: #cfe2e7;
+  --c-rail-on: #17424f;
+  --c-good: #0aac23;
+  --c-warning: #fbb315;
+  --c-serious: #f18a59;
+  --c-critical: #dc3c3d;
+  --c-neutral: #8197a0;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-page: #0a171c;
+  --c-panel: #11232a;
+  --c-sunken: #0d1c22;
+  --c-line: #24404a;
+  --c-control: #6b8791;
+  --c-ink: #e6f0f2;
+  --c-soft: #a3bac2;
+  --c-accent: #6fd3dd;
+  --c-accent-ink: #06222a;
+  --c-accent-wash: #163a45;
+  --c-rail: #071216;
+  --c-rail-ink: #b4cad1;
+  --c-rail-on: #14323c;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-page: var(--c-page);
+  --color-panel: var(--c-panel);
+  --color-sunken: var(--c-sunken);
+  --color-line: var(--c-line);
+  --color-control: var(--c-control);
+  --color-ink: var(--c-ink);
+  --color-soft: var(--c-soft);
+  --color-accent: var(--c-accent);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-accent-wash: var(--c-accent-wash);
+  --color-rail: var(--c-rail);
+  --color-rail-ink: var(--c-rail-ink);
+  --color-rail-on: var(--c-rail-on);
+  --color-good: var(--c-good);
+  --color-warning: var(--c-warning);
+  --color-serious: var(--c-serious);
+  --color-critical: var(--c-critical);
+  --color-neutral: var(--c-neutral);
+  --color-transparent: transparent;
+  --font-sans: 'Inter', 'Segoe UI', system-ui, 'Noto Sans', 'DejaVu Sans', sans-serif;
+  --font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'DejaVu Sans Mono', monospace;
+}
+
+@layer base {
+  body {
+    @apply bg-page text-ink font-sans text-[15px] leading-normal antialiased;
+  }
+  h1 {
+    @apply text-2xl font-semibold tracking-tight text-balance;
+  }
+  h2 {
+    @apply text-base font-semibold;
+  }
+  h3 {
+    @apply text-sm font-semibold;
+  }
+  p,
+  li,
+  dd {
+    @apply text-pretty;
+  }
+  code,
+  .mono {
+    @apply font-mono text-[0.92em] tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+  nav :focus-visible {
+    outline-color: #7fe3d4;
+  }
+  dialog::backdrop {
+    background: rgb(4 16 20 / 60%);
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@media (forced-colors: active) {
+  svg [data-node] {
+    stroke: CanvasText;
+  }
+}

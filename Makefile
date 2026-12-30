@@ -28,11 +28,29 @@ fmt-check:
 vuln:
 	$(GO) run $(VULNCHECK) $(PKGS)
 
+web/node_modules: web/package.json web/package-lock.json
+	cd web && npm ci --ignore-scripts --no-fund --no-audit
+	@touch $@
+
+# The dashboard is built into the program: run this before build.
+web: web/node_modules
+	cd web && npm run build
+	find internal/webui/dist -mindepth 1 ! -name README -delete
+	cp -R web/dist/. internal/webui/dist/
+
+web-check: web/node_modules
+	cd web && npm run check && npm audit --audit-level=high
+
+# The released program and a real browser, in the lab. NETRA_SHOTS=<directory>
+# also saves pictures of every page.
+e2e: web build
+	scripts/lab.sh npm --prefix web run e2e
+
 # Later milestones fill these in. Until then they fail rather than pretend.
-web web-check e2e fuzz bench release smoke licenses:
+fuzz bench release smoke licenses:
 	@echo "target '$@' is not implemented yet" >&2; exit 1
 
-check: fmt-check vet test race lab
+check: fmt-check vet test race lab web-check e2e
 
 clean:
 	rm -rf bin dist
