@@ -43,7 +43,13 @@ type Policy struct {
 	net platform.Provider
 	cfg config.Config
 	now func() time.Time
+
+	revoked func(ctx context.Context, id string) (bool, error)
 }
+
+// AskRevocation makes every check ask f whether an approval was withdrawn
+// since it was read. It is set once, before the policy is used.
+func (p *Policy) AskRevocation(f func(ctx context.Context, id string) (bool, error)) { p.revoked = f }
 
 // New returns a policy. now is time.Now outside tests.
 func New(p platform.Provider, c config.Config, now func() time.Time) *Policy {
@@ -93,7 +99,7 @@ func (p *Policy) Authorize(plan model.Plan, ack model.Acknowledgement) (model.Ap
 	return a, nil
 }
 
-func (p *Policy) checkApproval(a model.Approval) error {
+func (p *Policy) checkApproval(ctx context.Context, a model.Approval) error {
 	now := p.now()
 	switch {
 	case !a.Ack.Authorized || a.Digest == "" || a.Digest != approvalDigest(a):
@@ -104,6 +110,17 @@ func (p *Policy) checkApproval(a model.Approval) error {
 		return denied("the clock is before the time of approval")
 	case !now.Before(a.ExpiresAt):
 		return denied("the approval has expired")
+	}
+	if p.revoked == nil {
+		return nil
+	}
+	switch revoked, err := p.revoked(ctx, a.ID); {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return denied("it cannot be confirmed that the approval still stands: %v", err)
+	case revoked:
+		return denied("the approval was revoked")
 	}
 	return nil
 }
@@ -121,7 +138,7 @@ func (p *Policy) Confirm(ctx context.Context, a model.Approval) error {
 }
 
 func (p *Policy) checkNetwork(ctx context.Context, a model.Approval, confirm bool) error {
-	if err := p.checkApproval(a); err != nil {
+	if err := p.checkApproval(ctx, a); err != nil {
 		return err
 	}
 	cur, src, err := p.identity(ctx, a.Plan.Network.Interface)
@@ -231,8 +248,12 @@ func (p *Policy) identity(ctx context.Context, name string) (model.NetworkIdenti
 }
 
 // networkID names a network for grouping records. The interface is left out:
-// the same network can be reached through more than one.
+// the same network can be reached through more than one. Without a gateway the
+// interface is all there is to tell two networks apart.
 func networkID(n model.NetworkIdentity) string {
+	if n.Gateway == "" {
+		return digest([]string{n.Prefix, n.Interface, n.InterfaceMAC})[:16]
+	}
 	return digest([]string{n.Prefix, n.Gateway, n.GatewayMAC})[:16]
 }
 

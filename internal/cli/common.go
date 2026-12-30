@@ -135,11 +135,13 @@ func duration(name, s string) (time.Duration, error) {
 	return d, nil
 }
 
-func queryFlags(c *cobra.Command) func() model.Query {
+func queryFlags(c *cobra.Command, networks bool) func() model.Query {
 	var q model.Query
 	f := c.Flags()
 	f.StringVar(&q.Search, "search", "", "show only entries containing this text")
-	f.StringVar(&q.NetworkID, "network", "", "show only entries of this network ID")
+	if networks {
+		f.StringVar(&q.NetworkID, "network", "", "show only entries of this network; the beginning of its ID is enough")
+	}
 	f.IntVar(&q.Limit, "limit", model.DefaultPage, "entries per page, at most 500")
 	f.IntVar(&q.Offset, "offset", 0, "entries to skip")
 	return func() model.Query { return q }
@@ -148,7 +150,7 @@ func queryFlags(c *cobra.Command) func() model.Query {
 // listCmd builds a command that prints one page of records.
 func listCmd[T any](use, short, head string, get func(*app.App, context.Context, model.Query) (model.Page[T], error), row func(T) []string) *cobra.Command {
 	c := &cobra.Command{Use: use, Short: short, Args: args(cobra.NoArgs)}
-	q := queryFlags(c)
+	q := queryFlags(c, strings.Contains(head, "NETWORK"))
 	c.RunE = func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
 			p, err := get(a, ctx, q())
@@ -166,6 +168,42 @@ func listCmd[T any](use, short, head string, get func(*app.App, context.Context,
 		})
 	}
 	return c
+}
+
+// showCmd builds a command that prints one record and what the user recorded
+// about it.
+func showCmd[T any](use, short, subject string, get func(*app.App, context.Context, string) (T, error), lines func(T) [][2]string) *cobra.Command {
+	return &cobra.Command{Use: use, Short: short, Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, x []string) error {
+		return withApp(c, func(ctx context.Context, a *app.App) error {
+			v, err := get(a, ctx, x[0])
+			if err != nil {
+				return err
+			}
+			h, err := a.History(ctx, subject+":"+x[0])
+			if err != nil {
+				return err
+			}
+			return emit(c, map[string]any{"schema_version": model.SchemaVersion, subject: v, "history": h}, func(w io.Writer) {
+				for _, l := range lines(v) {
+					if l[1] != "" {
+						fmt.Fprintf(w, "%-14s%s\n", l[0], sanitize.Terminal(l[1]))
+					}
+				}
+				for _, e := range h {
+					fmt.Fprintf(w, "%s  %s %s\n", when(e.At), sanitize.Terminal(e.Action), sanitize.Terminal(e.Detail))
+				}
+			})
+		})
+	}}
+}
+
+func short(id string) string { return id[:min(8, len(id))] }
+
+func yesNo(v bool) string {
+	if v {
+		return "yes"
+	}
+	return "no"
 }
 
 func group(use, short string, sub ...*cobra.Command) *cobra.Command {

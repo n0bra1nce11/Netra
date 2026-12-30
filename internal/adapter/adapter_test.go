@@ -212,3 +212,20 @@ func FuzzImport(f *testing.F) {
 		}
 	})
 }
+
+func TestImportSummarisedPortsAndMissingTime(t *testing.T) {
+	const doc = `<?xml version="1.0"?><nmaprun><host endtime="1700000000"><status state="up"/><address addr="10.0.0.5" addrtype="ipv4"/><ports><extraports state="closed" count="999"/><port protocol="tcp" portid="80"><state state="open"/></port></ports></host><runstats><finished time="1700000001" exit="success"/></runstats></nmaprun>`
+	run, _, err := Import(t.Context(), strings.NewReader(doc), DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Coverage.Attempted != 1000 || run.Coverage.Planned != 1000 || !strings.Contains(run.Coverage.Reason, "999") {
+		t.Errorf("%+v", run.Coverage)
+	}
+	if run.StartedAt.Year() != 2023 {
+		t.Errorf("started in %d", run.StartedAt.Year())
+	}
+	if _, _, err := Import(t.Context(), strings.NewReader(strings.Replace(doc, "999", "99999999", 1)), DefaultLimits()); err == nil {
+		t.Error("accepted more ports than there are")
+	}
+}

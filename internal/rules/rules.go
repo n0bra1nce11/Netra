@@ -45,13 +45,56 @@ func init() {
 
 var sensitiveTech = []string{"development server", "Adminer", "phpMyAdmin", "pgAdmin", "Portainer", "Jenkins", "Kibana", "Prometheus"}
 
+// BaselineRule names the rule about differences from the user's baseline.
+const BaselineRule = "baseline-deviation"
+
+// id is the same for the same rule and subject in every run.
+func id(network, rule, about, addr string, port uint16, host string) string {
+	h := sha256.Sum256([]byte(strings.Join([]string{rule, about, network, addr, fmt.Sprint(port), host}, "\n")))
+	return hex.EncodeToString(h[:12])
+}
+
+// OutOfDate reports whether a run that did not yield f again shows that f no
+// longer applies. A run that did not look says nothing. baseline says whether
+// the run was compared with the user's baseline.
+func OutOfDate(run model.Run, f model.Finding, baseline bool) bool {
+	c := run.Coverage
+	gone := c.Tested(f.Address, f.Port) && c.State(f.Address, f.Port) != model.PortOpen
+	t, _ := c.Target(f.Address)
+	switch f.Rule {
+	case "incomplete-coverage":
+		return c.Complete() && f.ID == id(run.NetworkID, f.Rule, run.ScopeName+"\n"+run.Profile, "", 0, "")
+	case "new-host":
+		return t.Host == model.HostUnresponsive
+	case "new-service":
+		return gone
+	case BaselineRule:
+		switch {
+		case !baseline:
+			return false
+		case f.Port == 0:
+			return t.Host == model.HostReachable || t.Host == model.HostUnresponsive
+		case f.Hostname != "":
+			return gone || c.Asked("https", f.Address, f.Hostname, f.Port)
+		}
+		return gone || c.State(f.Address, f.Port) == model.PortOpen && !slices.Contains(t.Unidentified, f.Port)
+	case "sensitive-service":
+		return gone || c.State(f.Address, f.Port) == model.PortOpen && !slices.Contains(t.Unidentified, f.Port) && slices.Contains(c.Methods, model.MethodGreeting)
+	}
+	scheme := "http"
+	if strings.HasPrefix(f.Rule, "certificate-") {
+		scheme = "https"
+	}
+	return gone || c.Asked(scheme, f.Address, f.Hostname, f.Port)
+}
+
 // Evaluate applies every rule. It is deterministic and uses nothing but its
 // input.
 func Evaluate(ctx context.Context, in Input) []model.Finding {
 	out := []model.Finding{}
-	add := func(rule string, level model.FindingLevel, addr string, port uint16, host string, f model.Finding) {
-		h := sha256.Sum256([]byte(strings.Join([]string{rule, in.Run.NetworkID, addr, fmt.Sprint(port), host}, "\n")))
-		f.ID, f.Rule, f.RuleRevision, f.Level, f.Address, f.Port, f.Hostname, f.RunID, f.Occurrences = hex.EncodeToString(h[:12]), rule, 1, level, addr, port, host, in.Run.ID, 1
+	addAbout := func(about, rule string, level model.FindingLevel, addr string, port uint16, host string, f model.Finding) {
+		f.ID, f.Rule, f.RuleRevision, f.Level, f.Address, f.Port, f.Hostname, f.RunID, f.Occurrences = id(in.Run.NetworkID, rule, about, addr, port, host), rule, 1, level, addr, port, host, in.Run.ID, 1
+		f.NetworkID = in.Run.NetworkID
 		if f.ObservedAt.IsZero() {
 			f.ObservedAt = in.Run.FinishedAt
 		}
@@ -59,6 +102,9 @@ func Evaluate(ctx context.Context, in Input) []model.Finding {
 			f.EvidenceIDs = []string{}
 		}
 		out = append(out, f)
+	}
+	add := func(rule string, level model.FindingLevel, addr string, port uint16, host string, f model.Finding) {
+		addAbout("", rule, level, addr, port, host, f)
 	}
 	for _, c := range in.Changes {
 		if c.Kind == model.ChangeNew && (c.Subject == "service" || c.Subject == "host") {
@@ -70,8 +116,8 @@ func Evaluate(ctx context.Context, in Input) []model.Finding {
 	}
 	for _, c := range in.Baseline {
 		if c.Kind == model.ChangeNew || c.Kind == model.ChangeChanged || c.Kind == model.ChangeRefused || c.Kind == model.ChangeIdentity {
-			add("baseline-deviation", model.LevelReview, c.Address, c.Port, c.Hostname, model.Finding{Title: "Differs from your baseline", EvidenceIDs: []string{c.ID},
-				Evidence: fmt.Sprintf("%s %s: %s", c.Subject, c.Kind, c.Detail), Confidence: model.ConfidenceObserved, ObservedAt: c.DetectedAt,
+			addAbout(c.Subject, BaselineRule, model.LevelReview, c.Address, c.Port, c.Hostname, model.Finding{Title: "Differs from your baseline", EvidenceIDs: []string{c.ID},
+				Evidence: fmt.Sprintf("%s %s: %s (baseline: %s; now: %s)", c.Subject, c.Kind, c.Detail, cmp.Or(c.Before, "nothing"), cmp.Or(c.After, "nothing")), Confidence: model.ConfidenceObserved, ObservedAt: c.DetectedAt,
 				Applicability: "The baseline run you chose for this network.", Limitation: "The baseline is only as right as the network was when it was recorded.",
 				Recommendation: "If the difference is intended, choose a new baseline."})
 		}
@@ -132,7 +178,7 @@ func Evaluate(ctx context.Context, in Input) []model.Finding {
 		}
 	}
 	if c := in.Run.Coverage; c.Truncated {
-		add("incomplete-coverage", model.LevelInfo, "", 0, "", model.Finding{Title: "The run is incomplete", Evidence: fmt.Sprintf("%d of %d planned attempts were made (%s).", c.Attempted, c.Planned, cmp.Or(c.Reason, "no reason recorded")),
+		addAbout(in.Run.ScopeName+"\n"+in.Run.Profile, "incomplete-coverage", model.LevelInfo, "", 0, "", model.Finding{Title: "The run is incomplete", Evidence: fmt.Sprintf("%d of %d planned attempts were made (%s).", c.Attempted, c.Planned, cmp.Or(c.Reason, "no reason recorded")),
 			Confidence: model.ConfidenceObserved, Applicability: "Every conclusion from this run.", Limitation: "What was not tested is unknown, not absent.",
 			Recommendation: "Repeat the scan with a smaller scope or fewer ports."})
 	}

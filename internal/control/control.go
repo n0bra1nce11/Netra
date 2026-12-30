@@ -61,8 +61,38 @@ type reply struct {
 type Server struct {
 	l      *net.UnixListener
 	lock   *os.File
+	path   *socketPath
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+}
+
+// maxPath is the longest socket name the kernel takes.
+const maxPath = 107
+
+// socketPath is a name for the socket that is short enough. For a long
+// directory it leads through an open descriptor, which must stay open.
+type socketPath struct {
+	name string
+	dir  *os.File
+}
+
+func shortPath(dir string) (*socketPath, error) {
+	p := &socketPath{name: filepath.Join(dir, socketName)}
+	if len(p.name) <= maxPath {
+		return p, nil
+	}
+	var err error
+	if p.dir, err = os.Open(dir); err != nil {
+		return nil, err
+	}
+	p.name = fmt.Sprintf("/proc/self/fd/%d/%s", p.dir.Fd(), socketName)
+	return p, nil
+}
+
+func (p *socketPath) close() {
+	if p.dir != nil {
+		p.dir.Close()
+	}
 }
 
 // Listen starts to answer on the socket in dir. A lock file decides who is
@@ -79,22 +109,28 @@ func Listen(dir string, h Handler) (*Server, error) {
 		}
 		return nil, err
 	}
-	path := filepath.Join(dir, socketName)
-	if i, err := os.Lstat(path); err == nil && i.Mode()&os.ModeSocket != 0 {
-		os.Remove(path)
-	}
-	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	path, err := shortPath(dir)
 	if err != nil {
 		lock.Close()
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	if i, err := os.Lstat(path.name); err == nil && i.Mode()&os.ModeSocket != 0 {
+		os.Remove(path.name)
+	}
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path.name, Net: "unix"})
+	if err != nil {
+		path.close()
+		lock.Close()
+		return nil, err
+	}
+	if err := os.Chmod(path.name, 0o600); err != nil {
 		l.Close()
+		path.close()
 		lock.Close()
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{l: l, lock: lock, cancel: cancel}
+	s := &Server{l: l, lock: lock, path: path, cancel: cancel}
 	slots := make(chan struct{}, 16)
 	s.wg.Go(func() {
 		for {
@@ -118,7 +154,8 @@ func Listen(dir string, h Handler) (*Server, error) {
 
 // Close stops answering and waits for commands in progress.
 func (s *Server) Close() {
-	s.l.Close()
+	s.l.Close() // also removes the socket file
+	s.path.close()
 	s.cancel()
 	s.wg.Wait()
 	s.lock.Close()
@@ -142,6 +179,8 @@ func serve(ctx context.Context, c *net.UnixConn, h Handler) {
 		return
 	}
 	c.SetDeadline(time.Now().Add(30 * time.Second))
+	// A client that has not said anything yet does not hold up the end.
+	defer context.AfterFunc(ctx, func() { c.SetReadDeadline(time.Now()) })()
 	var r reply
 	line, err := bufio.NewReader(io.LimitReader(c, maxRequest)).ReadBytes('\n')
 	var q request
@@ -159,7 +198,15 @@ func serve(ctx context.Context, c *net.UnixConn, h Handler) {
 // Call sends one command to the process running on dir and decodes its answer
 // into out, unless out is nil.
 func Call(ctx context.Context, dir, cmd, arg string, out any) error {
-	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: filepath.Join(dir, socketName), Net: "unix"})
+	path, err := shortPath(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNotRunning
+	}
+	if err != nil {
+		return err
+	}
+	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path.name, Net: "unix"})
+	path.close()
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
 		return ErrNotRunning
 	}

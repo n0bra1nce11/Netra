@@ -152,7 +152,7 @@ func Minimize(in model.Report, d Disclosure) model.Report {
 		learn("network", x.NetworkID)
 		learn("interface", x.Network.Interface)
 		learn("interface", x.Coverage.Interface)
-		x.Network = model.NetworkIdentity{}
+		x.Network, x.Coverage.Hostnames = model.NetworkIdentity{}, nil
 		x.ApprovalID, x.Coverage.ScopeDigest, x.Coverage.Vantage = "", "", ""
 		for _, t := range x.Coverage.Targets {
 			learn("host", t.Address)

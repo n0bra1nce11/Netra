@@ -158,11 +158,7 @@ func (s *Server) table() []route {
 		{pattern: "POST /api/v1/import", status: http.StatusCreated, xml: true, h: func(r *http.Request) (any, error) { return a.Import(r.Context(), r.Body) }},
 
 		get("runs", paged(func(r *http.Request, q model.Query) (model.Page[model.Run], error) {
-			p, err := a.Runs(r.Context(), q)
-			for i := range p.Items { // a list does not need every port of every address
-				p.Items[i].Coverage.Targets = nil
-			}
-			return p, err
+			return a.Runs(r.Context(), q)
 		})),
 		get("runs/{id}", func(r *http.Request) (any, error) { return a.Run(r.Context(), id(r)) }),
 		act("DELETE /api/v1/runs/{id}", func(r *http.Request) error { return a.DeleteRun(r.Context(), id(r)) }),
@@ -171,6 +167,11 @@ func (s *Server) table() []route {
 			return list("observations", v, err)
 		}),
 		act("POST /api/v1/runs/{id}/baseline", func(r *http.Request) error { return a.SetBaseline(r.Context(), id(r)) }),
+		get("baselines", func(r *http.Request) (any, error) {
+			v, err := a.Baselines(r.Context())
+			return object{"schema_version": model.SchemaVersion, "baselines": v}, err
+		}),
+		act("DELETE /api/v1/baselines/{id}", func(r *http.Request) error { return a.ClearBaseline(r.Context(), id(r)) }),
 		get("compare", func(r *http.Request) (any, error) {
 			v, err := a.Compare(r.Context(), r.URL.Query().Get("before"), r.URL.Query().Get("after"))
 			return list("changes", v, err)

@@ -17,7 +17,7 @@ type coverage struct {
 func newCoverage(a model.Approval) *coverage {
 	p := a.Plan.Clone()
 	c := &coverage{Coverage: model.Coverage{NetworkID: p.NetworkID, Interface: p.Network.Interface, Vantage: protocol.Vantage(a),
-		ScopeDigest: p.Digest, Methods: p.Methods, Ports: p.Ports, Planned: len(p.Targets) * len(p.Ports)}}
+		ScopeDigest: p.Digest, Methods: p.Methods, Ports: p.Ports, Hostnames: p.Hostnames, Planned: len(p.Targets) * len(p.Ports)}}
 	for _, t := range p.Targets {
 		c.Targets = append(c.Targets, model.TargetCoverage{Address: t.Address.String(), Host: model.HostUntested})
 		c.tried = append(c.tried, map[uint16]bool{})
@@ -80,8 +80,9 @@ func (c *coverage) finish(reason string) {
 			}
 		}
 	}
-	c.Truncated = c.Attempted < c.Planned || c.Unidentified > 0
-	if c.Unidentified > 0 && reason == "" {
+	failed := slices.ContainsFunc(c.Targets, func(t model.TargetCoverage) bool { return len(t.Errors) > 0 })
+	c.Truncated = c.Attempted < c.Planned || c.Unidentified > 0 || failed
+	if c.Unidentified > 0 && reason == "" && c.Reason == "" {
 		reason = "some open ports could not be identified"
 	}
 	if reason != "" && (c.Truncated || c.Reason == "") {

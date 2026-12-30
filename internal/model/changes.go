@@ -21,6 +21,7 @@ type Change struct {
 	ID           string     `json:"id"`
 	Kind         ChangeKind `json:"kind"`
 	Subject      string     `json:"subject"` // host, service or web
+	NetworkID    string     `json:"network_id"`
 	Address      string     `json:"address"`
 	Port         uint16     `json:"port,omitempty"`
 	Hostname     string     `json:"hostname,omitempty"`
@@ -51,6 +52,8 @@ type Finding struct {
 	RuleRevision   int          `json:"rule_revision"`
 	Level          FindingLevel `json:"level"`
 	Title          string       `json:"title"`
+	NetworkID      string       `json:"network_id"`
+	DeviceID       string       `json:"device_id,omitempty"` // who held the address
 	Address        string       `json:"address"`
 	Port           uint16       `json:"port,omitempty"`
 	Hostname       string       `json:"hostname,omitempty"`
@@ -64,6 +67,9 @@ type Finding struct {
 	Recommendation string       `json:"recommendation"`
 	Acknowledged   bool         `json:"acknowledged"`
 	Occurrences    int          `json:"occurrences"`
+	// Stale is set when a later run looked at the subject again and the
+	// finding no longer applied.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Report is an export of selected runs.

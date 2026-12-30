@@ -84,6 +84,9 @@ type ApplicationLink struct {
 	EndpointID  string    `json:"endpoint_id"`
 	Environment string    `json:"environment,omitempty"`
 	ConfirmedAt time.Time `json:"confirmed_at"`
+	// NeedsConfirmation is set when another device has answered at the
+	// endpoint's address since the user made the link.
+	NeedsConfirmation bool `json:"needs_confirmation,omitempty"`
 }
 
 // Annotation is one entry of the history of user statements.

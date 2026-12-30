@@ -47,7 +47,7 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 			r.Limitations = append(r.Limitations, "Imported results are what the file says; Netra did not observe them.")
 			continue
 		}
-		ch, err := a.allChanges(ctx, id)
+		ch, err := all(ctx, model.Query{RunID: id}, a.Store.Changes)
 		if err != nil {
 			return r, err
 		}
@@ -55,7 +55,7 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 		for _, f := range rules.Evaluate(ctx, rules.Input{Run: run, Observations: obs, Changes: ch}) {
 			old, err := a.Store.Finding(ctx, f.ID)
 			if err == nil {
-				f.Acknowledged, f.Occurrences = old.Acknowledged, old.Occurrences
+				f.Acknowledged, f.Occurrences = old.Acknowledged && old.Evidence == f.Evidence && old.Level == f.Level, old.Occurrences
 			} else if !errors.Is(err, storage.ErrNotFound) {
 				return r, err
 			}
@@ -72,41 +72,23 @@ func (a *App) BuildReport(ctx context.Context, runIDs []string, d report.Disclos
 	return report.Minimize(r, d), ctx.Err()
 }
 
-func (a *App) allChanges(ctx context.Context, runID string) ([]model.Change, error) {
-	var out []model.Change
-	for {
-		p, err := a.Store.Changes(ctx, model.Query{RunID: runID, Limit: model.MaxPage, Offset: len(out)})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p.Items...)
-		if len(p.Items) == 0 || len(out) >= p.Total {
-			return out, nil
-		}
-	}
-}
-
 // addApplications adds the applications that have an endpoint in the report.
 func (a *App) addApplications(ctx context.Context, r *model.Report, seen map[[2]any]bool) error {
-	for offset := 0; ; {
-		p, err := a.Store.Applications(ctx, model.Query{Limit: model.MaxPage, Offset: offset})
-		if err != nil {
-			return err
-		}
-		for _, x := range p.Items {
-			for _, l := range x.Links {
-				e, err := a.Store.Endpoint(ctx, l.EndpointID)
-				if err != nil {
-					return err
-				}
-				if seen[[2]any{e.Address, e.Port}] {
-					r.Applications = append(r.Applications, x)
-					break
-				}
+	apps, err := all(ctx, model.Query{}, a.Store.Applications)
+	if err != nil {
+		return err
+	}
+	for _, x := range apps {
+		for _, l := range x.Links {
+			e, err := a.Store.Endpoint(ctx, l.EndpointID)
+			if err != nil {
+				return err
+			}
+			if seen[[2]any{e.Address, e.Port}] {
+				r.Applications = append(r.Applications, x)
+				break
 			}
 		}
-		if offset += len(p.Items); len(p.Items) == 0 || offset >= p.Total {
-			return nil
-		}
 	}
+	return nil
 }

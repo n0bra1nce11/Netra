@@ -86,7 +86,7 @@ func Import(ctx context.Context, r io.Reader, lim ImportLimits) (model.Run, []mo
 	}
 	cov := &run.Coverage
 	var out []model.Observation
-	skipped := 0
+	skipped, rest := 0, 0
 	for _, h := range doc.hosts {
 		if !slices.ContainsFunc(private, func(p netip.Prefix) bool { return p.Contains(h.addr) }) {
 			skipped++
@@ -140,13 +140,26 @@ func Import(ctx context.Context, r io.Reader, lim ImportLimits) (model.Run, []mo
 			out = append(out, sanitize.Observation(o))
 		}
 		cov.Targets = append(cov.Targets, t)
-		cov.Attempted += len(t.Open) + len(t.Closed) + len(t.NoResponse)
+		rest += h.rest
+		if run.StartedAt.IsZero() || at.Before(run.StartedAt) {
+			run.StartedAt = at.UTC()
+		}
+		cov.Attempted += h.rest + len(t.Open) + len(t.Closed) + len(t.NoResponse)
 	}
 	slices.Sort(cov.Ports)
 	cov.Ports = slices.Compact(cov.Ports)
 	cov.Planned = cov.Attempted
 	if !doc.finished {
 		run.State, cov.Truncated, cov.Reason = model.JobPartial, true, "the imported scan did not finish"
+	}
+	if run.StartedAt.IsZero() {
+		return model.Run{}, nil, errors.New("the import has no plausible time")
+	}
+	if run.FinishedAt.Before(run.StartedAt) {
+		run.FinishedAt = run.StartedAt
+	}
+	if rest > 0 {
+		cov.Reason = fmt.Sprintf("%s%d ports without an open answer are only counted in the file, not named; they show as untested", join(cov.Reason), rest)
 	}
 	if skipped > 0 {
 		cov.Reason = fmt.Sprintf("%s%d addresses that are not private IPv4 were left out", join(cov.Reason), skipped)

@@ -20,42 +20,84 @@ func mark(on bool, s string) string {
 	return ""
 }
 
+func identity(d model.Device) string {
+	switch {
+	case d.Superseded:
+		return "replaced by another device"
+	case d.Uncertain:
+		return "uncertain: " + d.IdentityNote
+	}
+	return "matched by hardware address"
+}
+
 func deviceCmd() *cobra.Command {
-	list := listCmd("list", "List devices", "ID|ADDRESS|MAC|LABEL|STATE|LAST SEEN|IDENTITY", (*app.App).Devices, func(d model.Device) []string {
-		id := "matched by hardware address"
-		if d.Superseded {
-			id = "replaced by another device"
-		} else if d.Uncertain {
-			id = "uncertain: " + d.IdentityNote
-		}
-		return []string{d.ID, d.Address, d.MAC, d.Label, string(d.State), when(d.LastSeen), id}
+	list := listCmd("list", "List devices", "ID|NETWORK|ADDRESS|MAC|LABEL|STATE|LAST SEEN|IDENTITY", (*app.App).Devices, func(d model.Device) []string {
+		return []string{d.ID, short(d.NetworkID), d.Address, d.MAC, d.Label, string(d.State), when(d.LastSeen), identity(d)}
 	})
 	var reviewed bool
 	label := &cobra.Command{Use: "label DEVICE LABEL", Short: "Set your label of a device", Args: args(cobra.ExactArgs(2)), RunE: func(c *cobra.Command, x []string) error {
-		if err := withApp(c, func(ctx context.Context, a *app.App) error { return a.AnnotateDevice(ctx, x[0], x[1], reviewed) }); err != nil {
+		if err := withApp(c, func(ctx context.Context, a *app.App) error {
+			d, err := a.Device(ctx, x[0])
+			if err != nil {
+				return err
+			}
+			if !c.Flags().Changed("reviewed") {
+				reviewed = d.Reviewed
+			}
+			return a.AnnotateDevice(ctx, x[0], x[1], reviewed)
+		}); err != nil {
 			return err
 		}
 		return done(c, "The label is saved.")
 	}}
-	label.Flags().BoolVar(&reviewed, "reviewed", false, "also mark the device as reviewed")
-	return group("device", "Show and label devices", list, label)
+	label.Flags().BoolVar(&reviewed, "reviewed", false, "also mark the device as reviewed; --reviewed=false takes the mark back")
+	show := showCmd("show DEVICE", "Show a device and what you recorded about it", "device", (*app.App).Device, func(d model.Device) [][2]string {
+		return [][2]string{{"Device", d.ID}, {"Network", d.NetworkID}, {"Address", d.Address}, {"MAC", d.MAC}, {"Label", d.Label}, {"Reviewed", yesNo(d.Reviewed)}, {"State", string(d.State)},
+			{"First seen", when(d.FirstSeen)}, {"Last seen", when(d.LastSeen)}, {"Last checked", when(d.LastChecked)}, {"Identity", identity(d)}, {"Maybe also", d.PossiblyDevice}}
+	})
+	return group("device", "Show and label devices", list, show, label)
+}
+
+func hint(s model.Service) string {
+	return strings.Join(strings.Fields(s.Hint.Name+" "+s.Hint.Product+" "+s.Hint.Version), " ")
 }
 
 func serviceCmd() *cobra.Command {
-	list := listCmd("list", "List services", "ID|ADDRESS|SERVICE|CONFIDENCE|STATE|LAST SEEN|REVIEWED", (*app.App).Services, func(s model.Service) []string {
-		return []string{s.ID, fmt.Sprintf("%s:%d/%s", s.Address, s.Port, s.Protocol), strings.Join(strings.Fields(s.Hint.Name+" "+s.Hint.Product+" "+s.Hint.Version), " "),
+	list := listCmd("list", "List services", "ID|NETWORK|ADDRESS|SERVICE|CONFIDENCE|STATE|LAST SEEN|REVIEWED", (*app.App).Services, func(s model.Service) []string {
+		return []string{s.ID, short(s.NetworkID), fmt.Sprintf("%s:%d/%s", s.Address, s.Port, s.Protocol), hint(s),
 			string(s.Hint.Confidence), string(s.State), when(s.LastSeen), mark(s.Reviewed, "yes")}
 	})
+	var undo bool
 	review := simple("review SERVICE", "Mark a service as reviewed", 1, "", func(c *cobra.Command, x []string) (string, error) {
-		return "Marked as reviewed.", withApp(c, func(ctx context.Context, a *app.App) error { return a.ReviewService(ctx, x[0], true) })
+		msg := "Marked as reviewed."
+		if undo {
+			msg = "The mark is taken back."
+		}
+		return msg, withApp(c, func(ctx context.Context, a *app.App) error { return a.ReviewService(ctx, x[0], !undo) })
 	})
-	return group("service", "Show services", list, review)
+	review.Flags().BoolVar(&undo, "undo", false, "take the mark back")
+	show := showCmd("show SERVICE", "Show a service and how it was identified", "service", (*app.App).Service, func(s model.Service) [][2]string {
+		return [][2]string{{"Service", s.ID}, {"Network", s.NetworkID}, {"Device", s.DeviceID}, {"Address", fmt.Sprintf("%s:%d/%s", s.Address, s.Port, s.Protocol)}, {"Name", hint(s)},
+			{"Confidence", string(s.Hint.Confidence)}, {"Basis", s.Hint.Basis}, {"State", string(s.State)}, {"Reviewed", yesNo(s.Reviewed)},
+			{"First seen", when(s.FirstSeen)}, {"Last seen", when(s.LastSeen)}, {"Last checked", when(s.LastChecked)}, {"Last run", s.LastRunID}}
+	})
+	return group("service", "Show services", list, show, review)
 }
 
 func endpointCmd() *cobra.Command {
-	return group("endpoint", "Show web endpoints", listCmd("list", "List web endpoints", "ID|URL|TITLE|STATUS|STATE|LAST SEEN", (*app.App).Endpoints, func(e model.Endpoint) []string {
-		return []string{e.ID, e.URL, e.Web.Title, fmt.Sprint(e.Web.Status), string(e.State), when(e.LastSeen)}
-	}))
+	list := listCmd("list", "List web endpoints", "ID|NETWORK|URL|TITLE|STATUS|STATE|LAST SEEN", (*app.App).Endpoints, func(e model.Endpoint) []string {
+		return []string{e.ID, short(e.NetworkID), e.URL, e.Web.Title, fmt.Sprint(e.Web.Status), string(e.State), when(e.LastSeen)}
+	})
+	show := showCmd("show ENDPOINT", "Show a web endpoint and its certificate", "endpoint", (*app.App).Endpoint, func(e model.Endpoint) [][2]string {
+		out := [][2]string{{"Endpoint", e.ID}, {"Network", e.NetworkID}, {"Device", e.DeviceID}, {"URL", e.URL}, {"Address", e.Address}, {"Title", e.Web.Title}, {"Status", fmt.Sprint(e.Web.Status)},
+			{"Redirects to", e.Web.RedirectTo}, {"Technologies", strings.Join(e.Web.Technologies, ", ")}, {"State", string(e.State)}, {"First seen", when(e.FirstSeen)}, {"Last seen", when(e.LastSeen)}, {"Last run", e.LastRunID}}
+		if c := e.Web.Certificate; c != nil {
+			out = append(out, [2]string{"Certificate", c.Subject}, [2]string{"Issuer", c.Issuer}, [2]string{"Names", strings.Join(c.Names, ", ")}, [2]string{"Valid", when(c.NotBefore) + " to " + when(c.NotAfter)},
+				[2]string{"Validation", c.ValidationDetail}, [2]string{"SHA-256", c.Fingerprint}, [2]string{"TLS", c.TLSVersion})
+		}
+		return out
+	})
+	return group("endpoint", "Show web endpoints", list, show)
 }
 
 type appFlags struct {
@@ -92,7 +134,11 @@ func printApp(w io.Writer, x model.Application) {
 		}
 	}
 	for _, l := range x.Links {
-		fmt.Fprintf(w, "Endpoint    %s %s\n", l.EndpointID, sanitize.Terminal(l.Environment))
+		note := ""
+		if l.NeedsConfirmation {
+			note = "(another device answers there now; link it again to confirm)"
+		}
+		fmt.Fprintln(w, strings.TrimSpace(fmt.Sprintf("Endpoint    %s %s %s", l.EndpointID, sanitize.Terminal(l.Environment), note)))
 	}
 }
 
@@ -121,13 +167,22 @@ func appCmd() *cobra.Command {
 		f.add(c)
 		return c
 	}
-	show := &cobra.Command{Use: "show APP", Short: "Show an application", Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, id []string) error {
+	show := &cobra.Command{Use: "show APP", Short: "Show an application and its history", Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, id []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
 			x, err := a.Application(ctx, id[0])
 			if err != nil {
 				return err
 			}
-			return emit(c, x, func(w io.Writer) { printApp(w, x) })
+			h, err := a.History(ctx, "application:"+x.ID)
+			if err != nil {
+				return err
+			}
+			return emit(c, x, func(w io.Writer) {
+				printApp(w, x)
+				for _, e := range h {
+					fmt.Fprintf(w, "%s  %s %s\n", when(e.At), sanitize.Terminal(e.Action), sanitize.Terminal(e.Detail))
+				}
+			})
 		})
 	}}
 	var env string

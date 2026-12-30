@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/n0bra1nce11/Netra/internal/app"
+	"github.com/n0bra1nce11/Netra/internal/control"
 	"github.com/n0bra1nce11/Netra/internal/model"
 	"github.com/n0bra1nce11/Netra/internal/sanitize"
 )
@@ -104,6 +105,13 @@ func printRun(w io.Writer, r model.Run) {
 	if c.Reason != "" {
 		fmt.Fprintln(w, "Note: "+sanitize.Terminal(c.Reason))
 	}
+	if r.Source == model.SourceNative {
+		if r.ComparedWith != "" {
+			fmt.Fprintf(w, "Changes are relative to run %s\n", r.ComparedWith)
+		} else {
+			fmt.Fprintln(w, "There was no earlier run to compare with, so no changes were looked for")
+		}
+	}
 	hosts := map[model.HostState]int{}
 	open := 0
 	for _, t := range c.Targets {
@@ -113,6 +121,30 @@ func printRun(w io.Writer, r model.Run) {
 	fmt.Fprintf(w, "%d addresses answered, %d did not answer, %d known from the neighbour table only, %d untested or unknown; %d open ports\n",
 		hosts[model.HostReachable], hosts[model.HostUnresponsive], hosts[model.HostPreviously], hosts[model.HostUntested]+hosts[model.HostUnknown], open)
 	fmt.Fprintln(w, "An address or port that did not answer may still be there.")
+}
+
+func jobCmd() *cobra.Command {
+	list := &cobra.Command{Use: "list", Short: "List the jobs of the running Netra process", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
+		jobs := []model.Job{}
+		if _, err := remote(c, "jobs", "", &jobs); err != nil {
+			return err
+		}
+		return emit(c, map[string]any{"schema_version": model.SchemaVersion, "jobs": jobs}, func(w io.Writer) {
+			var rows [][]string
+			for _, j := range jobs {
+				rows = append(rows, []string{j.ID, j.Kind, string(j.State), when(j.StartedAt), fmt.Sprintf("%d of %d", j.Attempted, j.Planned), fmt.Sprint(j.Found), j.RunID, j.Error})
+			}
+			table(w, "ID|KIND|STATE|STARTED|ATTEMPTS|OPEN|RUN|ERROR", rows)
+		})
+	}}
+	cancel := simple("cancel JOB", "Stop a job of the running Netra process; what it found is kept", 1, "", func(c *cobra.Command, x []string) (string, error) {
+		ok, err := remote(c, "cancel", x[0], nil)
+		if err == nil && !ok {
+			err = control.ErrNotRunning
+		}
+		return "The job is cancelled.", err
+	})
+	return group("job", "Show and stop scans of the running Netra process", list, cancel)
 }
 
 func describeObservation(o model.Observation) string {
@@ -126,8 +158,8 @@ func describeObservation(o model.Observation) string {
 }
 
 func runCmd() *cobra.Command {
-	list := listCmd("list", "List runs, newest first", "ID|STARTED|SOURCE|STATE|SCOPE|PROFILE|OBSERVATIONS", (*app.App).Runs, func(r model.Run) []string {
-		return []string{r.ID, when(r.StartedAt), string(r.Source), string(r.State), r.ScopeName, r.Profile, fmt.Sprint(r.Observations)}
+	list := listCmd("list", "List runs, newest first", "ID|NETWORK|STARTED|SOURCE|STATE|SCOPE|PROFILE|OBSERVATIONS", (*app.App).Runs, func(r model.Run) []string {
+		return []string{r.ID, short(r.NetworkID), when(r.StartedAt), string(r.Source), string(r.State), r.ScopeName, r.Profile, fmt.Sprint(r.Observations)}
 	})
 	show := &cobra.Command{Use: "show RUN", Short: "Show a run with its evidence", Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, x []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
@@ -172,10 +204,10 @@ func changeRow(x model.Change) []string {
 	if x.Acknowledged {
 		seen = "yes"
 	}
-	return []string{x.ID, when(x.DetectedAt), string(x.Kind), x.Subject, where, x.Detail, seen}
+	return []string{x.ID, short(x.NetworkID), when(x.DetectedAt), string(x.Kind), x.Subject, where, x.Detail, seen}
 }
 
-const changeHead = "ID|WHEN|CHANGE|SUBJECT|WHERE|DETAIL|SEEN"
+const changeHead = "ID|NETWORK|WHEN|CHANGE|SUBJECT|WHERE|DETAIL|SEEN"
 
 func historyCmds() []*cobra.Command {
 	compare := &cobra.Command{Use: "compare BEFORE AFTER", Short: "Compare two runs", Args: args(cobra.ExactArgs(2)), RunE: func(c *cobra.Command, x []string) error {
@@ -193,19 +225,38 @@ func historyCmds() []*cobra.Command {
 			})
 		})
 	}}
-	findings := listCmd("findings", "List observations that deserve a look", "ID|LEVEL|FINDING|WHERE|EVIDENCE|CONFIDENCE|SEEN", (*app.App).Findings, func(f model.Finding) []string {
+	findings := listCmd("findings", "List observations that deserve a look", "ID|NETWORK|LEVEL|FINDING|WHERE|EVIDENCE|CONFIDENCE|OBSERVED|SEEN", (*app.App).Findings, func(f model.Finding) []string {
 		where := f.Address
 		if f.Port != 0 {
 			where = fmt.Sprintf("%s:%d", f.Address, f.Port)
 		}
-		return []string{f.ID, string(f.Level), f.Title, where, f.Evidence, string(f.Confidence), map[bool]string{true: "yes"}[f.Acknowledged]}
+		observed := when(f.ObservedAt)
+		if f.Stale {
+			observed += " (no longer)"
+		}
+		return []string{f.ID, short(f.NetworkID), string(f.Level), f.Title, where, f.Evidence, string(f.Confidence), observed, map[bool]string{true: "yes"}[f.Acknowledged]}
 	})
 	ack := simple("ack change|finding ID", "Mark a change or finding as seen", 2, "", func(c *cobra.Command, x []string) (string, error) {
 		return "Marked as seen.", withApp(c, func(ctx context.Context, a *app.App) error { return a.Acknowledge(ctx, x[0], x[1]) })
 	})
-	baseline := simple("baseline RUN", "Report later differences from this run as findings", 1, "", func(c *cobra.Command, x []string) (string, error) {
+	var network string
+	baseline := &cobra.Command{Use: "baseline [RUN]", Short: "Report later differences from this run as findings", Args: args(cobra.MaximumNArgs(1))}
+	baseline.Flags().StringVar(&network, "clear", "", "remove the baseline of this network ID instead")
+	setBaseline := simple("", "", 1, "", func(c *cobra.Command, x []string) (string, error) {
 		return "The run is the baseline of its network.", withApp(c, func(ctx context.Context, a *app.App) error { return a.SetBaseline(ctx, x[0]) })
 	})
+	baseline.RunE = func(c *cobra.Command, x []string) error {
+		if (network == "") == (len(x) == 0) {
+			return usagef("give either a run, or --clear with a network ID")
+		}
+		if network == "" {
+			return setBaseline.RunE(c, x)
+		}
+		if err := withApp(c, func(ctx context.Context, a *app.App) error { return a.ClearBaseline(ctx, network) }); err != nil {
+			return err
+		}
+		return done(c, "The network has no baseline any more.")
+	}
 	imp := &cobra.Command{Use: "import FILE", Short: "Import Nmap XML as a separate run; sends no traffic", Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, x []string) error {
 		f, err := os.Open(x[0])
 		if err != nil {

@@ -8,14 +8,14 @@ CREATE TABLE observations (
   seq INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (run_id, id)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE changes (
-  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, at INTEGER NOT NULL,
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, network_id TEXT NOT NULL, at INTEGER NOT NULL,
   acknowledged INTEGER NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
 ) STRICT;
 CREATE INDEX changes_at ON changes(at DESC, id);
 CREATE TABLE findings (
-  id TEXT PRIMARY KEY, at INTEGER NOT NULL, acknowledged INTEGER NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
+  id TEXT PRIMARY KEY, network_id TEXT NOT NULL, at INTEGER NOT NULL, stale INTEGER NOT NULL, acknowledged INTEGER NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
 ) STRICT;
-CREATE INDEX findings_at ON findings(at DESC, id);
+CREATE INDEX findings_at ON findings(stale, at DESC, id);
 CREATE TABLE devices (
   id TEXT PRIMARY KEY, network_id TEXT NOT NULL, sort TEXT NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
 ) STRICT;
@@ -30,7 +30,7 @@ CREATE TABLE applications (
 ) STRICT;
 CREATE TABLE application_links (
   application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
-  endpoint_id TEXT NOT NULL REFERENCES endpoints(id), environment TEXT NOT NULL, confirmed_at INTEGER NOT NULL,
+  endpoint_id TEXT NOT NULL REFERENCES endpoints(id), device_id TEXT NOT NULL, environment TEXT NOT NULL, confirmed_at INTEGER NOT NULL,
   PRIMARY KEY (application_id, endpoint_id)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE annotations (

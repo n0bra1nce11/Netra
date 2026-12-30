@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,11 +20,14 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // the database driver, in pure Go
+
+	"github.com/n0bra1nce11/Netra/internal/model"
 )
 
 // Errors callers distinguish.
 var (
 	ErrNotFound = errors.New("not found")
+	ErrInUse    = errors.New("the database is in use by another Netra process")
 	ErrFull     = errors.New("the storage limit is reached; delete old runs or raise max_database_bytes")
 )
 
@@ -46,6 +50,7 @@ func DefaultLimits() Limits { return Limits{MaxBytes: 2 << 30} }
 // Store is an open database.
 type Store struct {
 	db     *sql.DB
+	lock   *os.File // held shared while the database is open
 	dir    string
 	limits Limits
 }
@@ -83,12 +88,39 @@ func openWith(ctx context.Context, dir string, l Limits, steps []string) (*Store
 	if err := PrivateDir(filepath.Join(dir, "backups")); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, fileName)
-	for _, side := range []string{"-wal", "-shm", "-journal"} {
+	use, err := flock(ctx, filepath.Join(dir, useLock), syscall.LOCK_SH, 0)
+	if err != nil {
+		return nil, err
+	}
+	s, err := openLocked(ctx, dir, l, steps)
+	if err != nil {
+		use.Close()
+		return nil, err
+	}
+	s.lock = use
+	return s, nil
+}
+
+// checkFiles refuses database files that are not private to the user.
+func checkFiles(path string) error {
+	for _, side := range []string{"", "-wal", "-shm", "-journal"} {
 		if err := privateFile(path+side, false); err != nil {
-			return nil, err
+			return err
 		}
 	}
+	return nil
+}
+
+func openLocked(ctx context.Context, dir string, l Limits, steps []string) (*Store, error) {
+	path := filepath.Join(dir, fileName)
+	if err := checkFiles(path); err != nil {
+		return nil, err
+	}
+	first, err := flock(ctx, filepath.Join(dir, openLock), syscall.LOCK_EX, lockWait)
+	if err != nil {
+		return nil, err
+	}
+	defer first.Close()
 	if err := privateFile(path, true); err != nil {
 		return nil, err
 	}
@@ -153,11 +185,14 @@ func privateFile(path string, create bool) error {
 		if !create {
 			return nil
 		}
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
+		f, cerr := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if cerr == nil {
+			return f.Close()
 		}
-		return f.Close()
+		if !errors.Is(cerr, fs.ErrExist) {
+			return cerr
+		}
+		i, err = os.Lstat(path) // another process was faster
 	}
 	if err != nil {
 		return err
@@ -219,7 +254,13 @@ func (s *Store) migrate(ctx context.Context, steps []string) error {
 func stamp() string { return time.Now().UTC().Format("20060102T150405.000000000") }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	err := s.db.Close()
+	if s.lock != nil {
+		s.lock.Close()
+	}
+	return err
+}
 
 func (s *Store) tx(ctx context.Context, f func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -246,10 +287,16 @@ type Usage struct {
 }
 
 // Usage reports sizes.
-func (s *Store) Usage(ctx context.Context) (Usage, error) {
+func (s *Store) Usage(ctx context.Context) (Usage, error) { return s.usage(ctx, s.db) }
+
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) usage(ctx context.Context, q querier) (Usage, error) {
 	u := Usage{LimitBytes: s.limits.MaxBytes}
 	var pages, free, size int64
-	err := s.db.QueryRowContext(ctx, "SELECT p.page_count, f.freelist_count, s.page_size FROM pragma_page_count p, pragma_freelist_count f, pragma_page_size s").Scan(&pages, &free, &size)
+	err := q.QueryRowContext(ctx, "SELECT p.page_count, f.freelist_count, s.page_size FROM pragma_page_count p, pragma_freelist_count f, pragma_page_size s").Scan(&pages, &free, &size)
 	if err != nil {
 		return u, err
 	}
@@ -267,8 +314,12 @@ func (s *Store) Usage(ctx context.Context) (Usage, error) {
 }
 
 // room refuses a write of about n bytes that would pass the limit.
-func (s *Store) room(ctx context.Context, n int) error {
-	u, err := s.Usage(ctx)
+func (s *Store) room(ctx context.Context, n int) error { return s.roomIn(ctx, s.db, n) }
+
+// roomIn is room for a transaction, which must not wait for a second
+// connection while it holds one.
+func (s *Store) roomIn(ctx context.Context, q querier, n int) error {
+	u, err := s.usage(ctx, q)
 	if err != nil {
 		return err
 	}
@@ -310,9 +361,8 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	return nil
 }
 
-// Restore replaces the database in dir with a backup. The caller makes sure
-// that no Netra process has it open. The replaced database is kept in the
-// backups directory. Approvals in a backup are revoked and its schedules
+// Restore replaces the database in dir with a backup, unless a process has it
+// open. The replaced database is kept in the backups directory. Approvals in a backup are revoked and its schedules
 // paused: a file must not be able to authorise scans.
 func Restore(ctx context.Context, dir, from string) error {
 	if err := PrivateDir(dir); err != nil {
@@ -321,6 +371,11 @@ func Restore(ctx context.Context, dir, from string) error {
 	if err := PrivateDir(filepath.Join(dir, "backups")); err != nil {
 		return err
 	}
+	use, err := flock(ctx, filepath.Join(dir, useLock), syscall.LOCK_EX, 0)
+	if err != nil {
+		return err
+	}
+	defer use.Close()
 	i, err := os.Stat(from)
 	if err != nil {
 		return err
@@ -345,15 +400,22 @@ func Restore(ctx context.Context, dir, from string) error {
 	}
 	path := filepath.Join(dir, fileName)
 	if _, err := os.Lstat(path); err == nil {
-		// Going through SQLite folds the write-ahead log into the kept copy.
-		old, err := Open(ctx, dir, Limits{MaxBytes: 1 << 40})
-		if err != nil {
-			return fmt.Errorf("cannot keep a copy of the current database: %w", err)
+		if err := checkFiles(path); err != nil {
+			return err
 		}
-		err = old.Backup(ctx, filepath.Join(dir, "backups", "before-restore-"+stamp()+".db"))
-		old.Close()
-		if err != nil {
-			return fmt.Errorf("cannot keep a copy of the current database: %w", err)
+		// Going through SQLite folds the write-ahead log into the kept copy.
+		old, err := openLocked(ctx, dir, Limits{MaxBytes: 1 << 40}, migrations())
+		if err == nil {
+			err = old.Backup(ctx, filepath.Join(dir, "backups", "before-restore-"+stamp()+".db"))
+			old.Close()
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil { // a damaged database is what restoring is for
+			if err := setAside(dir); err != nil {
+				return fmt.Errorf("cannot keep a copy of the current database: %w", err)
+			}
 		}
 		for _, x := range []string{"-wal", "-shm"} {
 			if err := os.Remove(path + x); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -410,14 +472,66 @@ func vet(ctx context.Context, path string) error {
 	if got, err := readSchema(ctx, db); err != nil || !slices.Equal(got, want) {
 		return bad
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE approvals SET revoked = 1, doc = json_set(doc, '$.revoked', json('true'));
-		UPDATE schedules SET doc = json_set(doc, '$.state', 'paused', '$.reason', 'restored from a backup; approve the scope again') WHERE doc ->> '$.state' != 'disabled';`); err != nil {
+	// Go and SQLite do not read a document with odd keys the same way, so what
+	// counts as authority is read and written again in Go.
+	err = rewrite(ctx, db, "approvals", func(id string, a *model.Approval) { a.ID, a.Revoked = id, true })
+	if err == nil {
+		err = rewrite(ctx, db, "schedules", func(id string, x *model.Schedule) {
+			x.ID = id
+			if x.State != model.ScheduleDisabled {
+				x.State, x.Reason, x.NextRunAt = model.SchedulePaused, "restored from a backup; approve the scope again", time.Time{}
+			}
+		})
+	}
+	if err == nil {
+		_, err = db.ExecContext(ctx, "UPDATE approvals SET revoked = 1")
+	}
+	if err != nil {
 		return bad
 	}
 	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
 		return err
 	}
 	return nil
+}
+
+// rewrite decodes every document of a table, changes it and stores it again.
+func rewrite[T any](ctx context.Context, db *sql.DB, table string, change func(id string, v *T)) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, "SELECT id, doc FROM "+table)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	docs := map[string]string{}
+	for rows.Next() {
+		var id, d string
+		if err := rows.Scan(&id, &d); err != nil {
+			return err
+		}
+		docs[id] = d
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, d := range docs {
+		var v T
+		if err := json.Unmarshal([]byte(d), &v); err != nil {
+			return err
+		}
+		change(id, &v)
+		if d, err = encode(v); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET doc = ? WHERE id = ?", d, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func schema(ctx context.Context, version int) ([]string, error) {

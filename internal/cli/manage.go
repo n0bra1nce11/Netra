@@ -190,13 +190,25 @@ func doctorCmd() *cobra.Command {
 	return &cobra.Command{Use: "doctor", Short: "Check this installation; sends no traffic", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
 			r := a.Doctor(ctx)
-			return emit(c, map[string]any{"schema_version": model.SchemaVersion, "checks": r}, func(w io.Writer) {
+			bad := 0
+			for _, x := range r {
+				if !x.OK {
+					bad++
+				}
+			}
+			if err := emit(c, map[string]any{"schema_version": model.SchemaVersion, "checks": r}, func(w io.Writer) {
 				var rows [][]string
 				for _, x := range r {
 					rows = append(rows, []string{x.Name, map[bool]string{true: "ok", false: "attention"}[x.OK], x.Detail})
 				}
 				table(w, "CHECK|RESULT|DETAIL", rows)
-			})
+			}); err != nil {
+				return err
+			}
+			if bad > 0 {
+				return fmt.Errorf("%d of %d checks need attention", bad, len(r))
+			}
+			return nil
 		})
 	}}
 }

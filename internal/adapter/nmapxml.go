@@ -27,6 +27,7 @@ type nmapHost struct {
 	up    bool
 	end   time.Time
 	ports []nmapPort
+	rest  int // ports the file gives only as a number
 }
 
 type nmapDoc struct {
@@ -51,7 +52,10 @@ func unixTime(s string) (time.Time, error) {
 		return time.Time{}, nil
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || n <= 0 || n > 1<<40 {
+	if err != nil || n <= 0 || n > 253402300799 { // the end of the year 9999
+		return time.Time{}, errFormat
+	}
+	if false {
 		return time.Time{}, errFormat
 	}
 	return time.Unix(n, 0), nil
@@ -137,6 +141,12 @@ func parseNmap(r io.Reader, lim ImportLimits) (nmapDoc, error) {
 				if h.name == "" {
 					h.name = attrOf(e, "name")
 				}
+			case "nmaprun/host/ports/extraports":
+				n, err := strconv.ParseUint(attrOf(e, "count"), 10, 32)
+				if err != nil || h.rest+int(n) > 2*65535 { // TCP and UDP
+					return fail(errFormat)
+				}
+				h.rest += int(n)
 			case "nmaprun/host/ports/port":
 				if ports++; ports > lim.MaxPorts {
 					return fail(ErrTooLarge)

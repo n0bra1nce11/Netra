@@ -174,6 +174,8 @@ func (d *daemon) handle(ctx context.Context, cmd, arg string) (any, error) {
 		return d.app.StartScan(ctx, arg)
 	case "job":
 		return d.app.Job(arg)
+	case "jobs":
+		return d.app.Jobs(), nil
 	case "cancel":
 		return nil, d.app.CancelJob(arg)
 	case "revoke":

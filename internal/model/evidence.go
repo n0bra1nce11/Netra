@@ -177,6 +177,9 @@ func textOK(s string) bool {
 	return true
 }
 
+// storable reports whether a time can be written as JSON.
+func storable(t time.Time) bool { y := t.Year(); return y >= 0 && y <= 9999 }
+
 // ValidateObservation is the last check before an observation is stored.
 func ValidateObservation(o Observation) error {
 	if err := o.Evidence.Validate(); err != nil {
@@ -185,6 +188,9 @@ func ValidateObservation(o Observation) error {
 	a, err := netip.ParseAddr(o.Address)
 	if err != nil || a.String() != o.Address || a.Zone() != "" {
 		return errors.New("observation: address is not a canonical IP address")
+	}
+	if !storable(o.Evidence.ObservedAt) {
+		return errors.New("observation: the time cannot be recorded")
 	}
 	texts := []string{o.ID, o.Protocol, o.Hostname, o.MAC, o.Evidence.Note, o.Evidence.Vantage, o.Evidence.ScopeDigest}
 	switch o.Kind {
@@ -220,6 +226,9 @@ func ValidateObservation(o Observation) error {
 		if c := w.Certificate; c != nil {
 			if len(c.Names) > MaxCertNames {
 				return errors.New("observation: too many certificate names")
+			}
+			if !storable(c.NotBefore) || !storable(c.NotAfter) {
+				return errors.New("observation: the certificate's dates cannot be recorded")
 			}
 			texts = append(texts, c.Subject, c.Issuer, c.ValidationDetail, c.Fingerprint, c.TLSVersion)
 			texts = append(texts, c.Names...)

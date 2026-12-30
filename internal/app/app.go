@@ -61,6 +61,7 @@ type App struct {
 // New returns an App. It starts nothing.
 func New(d Deps) *App {
 	p := policy.New(d.Net, d.Config, d.Now)
+	p.AskRevocation(d.Store.Revoked)
 	g := transport.New(p, budget.New(d.Config.Budget), d.Dial)
 	a := &App{Deps: d, policy: p, engine: discovery.New(g, d.Net), jobs: jobs.New()}
 	a.sched = schedule.New(d.Store, p.Confirm, a.scheduled, d.Config.MinInterval)

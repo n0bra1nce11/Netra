@@ -21,6 +21,10 @@ const (
 	maxHostnames = 64
 )
 
+// ErrUnidentified means that this network cannot be told from another one with
+// the same addresses, so results and approvals could end up mixed.
+var ErrUnidentified = errors.New("the hardware address of the network's gateway is not known at the moment, so this network cannot be told from another with the same addresses; use the network briefly, for example open a web page, and try again")
+
 // ProbesPerOpenPort is the most follow-up connections one open port causes
 // for one name: one with TLS and one without.
 const ProbesPerOpenPort = 2
@@ -32,6 +36,9 @@ func (p *Policy) Preview(ctx context.Context, s model.Scope, pr model.Profile) (
 	id, sources, err := p.identity(ctx, s.Interface)
 	if err != nil {
 		return fail(err)
+	}
+	if id.Gateway != "" && id.GatewayMAC == "" {
+		return fail(ErrUnidentified)
 	}
 	budget, err := p.budget(pr.Budget)
 	if err != nil {
@@ -107,9 +114,6 @@ func (p *Policy) Preview(ctx context.Context, s model.Scope, pr model.Profile) (
 		return fail(err)
 	}
 	estimate(&plan)
-	if id.Gateway != "" && id.GatewayMAC == "" {
-		plan.Warnings = append(plan.Warnings, "The gateway's hardware address is not known, so a different network with the same addresses may not be noticed.")
-	}
 	plan.Digest = planDigest(plan)
 	return plan, nil
 }

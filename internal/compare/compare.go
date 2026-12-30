@@ -57,7 +57,7 @@ func Compare(before, after model.Run, prior, current []model.Observation) ([]mod
 	out := []model.Change{}
 	add := func(k model.ChangeKind, subject, addr string, port uint16, host, from, to, detail string) {
 		h := sha256.Sum256([]byte(strings.Join([]string{before.ID, after.ID, string(k), subject, addr, fmt.Sprint(port), host, detail}, "\n")))
-		out = append(out, model.Change{ID: hex.EncodeToString(h[:12]), Kind: k, Subject: subject, Address: addr, Port: port, Hostname: host, Before: from, After: to,
+		out = append(out, model.Change{ID: hex.EncodeToString(h[:12]), Kind: k, NetworkID: after.Coverage.NetworkID, Subject: subject, Address: addr, Port: port, Hostname: host, Before: from, After: to,
 			Detail: detail, BeforeRunID: before.ID, AfterRunID: after.ID, DetectedAt: after.FinishedAt})
 	}
 	replaced := map[string]bool{}
@@ -68,12 +68,19 @@ func Compare(before, after model.Run, prior, current []model.Observation) ([]mod
 		}
 	}
 
+	// A host is known by the ports it answers on, so its silence counts only if
+	// one of them was tried.
+	silent := func(c model.Coverage, t model.TargetCoverage) bool {
+		return slices.ContainsFunc(slices.Concat(t.Open, t.Closed), func(p uint16) bool { return c.State(t.Address, p) == model.PortNoResponse })
+	}
 	for _, t := range before.Coverage.Targets {
 		now, tested := after.Coverage.Target(t.Address)
 		if t.Host != model.HostReachable {
 			continue
 		}
-		if tested && (now.Host == model.HostUnresponsive || now.Host == model.HostPreviously) {
+		if tested && (now.Host == model.HostUnresponsive || now.Host == model.HostPreviously) && !silent(after.Coverage, t) {
+			add(model.ChangeUnknown, "host", t.Address, 0, "", string(t.Host), string(now.Host), "no answer, but the later run did not try the ports it answered on")
+		} else if tested && (now.Host == model.HostUnresponsive || now.Host == model.HostPreviously) {
 			add(model.ChangeNoResponse, "host", t.Address, 0, "", string(t.Host), string(now.Host), "no answer in the later run; this does not show that the device is gone")
 		}
 	}
@@ -85,6 +92,8 @@ func Compare(before, after model.Run, prior, current []model.Observation) ([]mod
 		switch {
 		case !tested || old.Host == model.HostUntested:
 			add(model.ChangeFirstTested, "host", t.Address, 0, "", "untested", string(t.Host), "answers; the earlier run did not test this address")
+		case old.Host != model.HostReachable && !silent(before.Coverage, t):
+			add(model.ChangeFirstTested, "host", t.Address, 0, "", string(old.Host), string(t.Host), "answers; the earlier run got no result from the ports it answers on")
 		case old.Host != model.HostReachable:
 			add(model.ChangeNew, "host", t.Address, 0, "", string(old.Host), string(t.Host), "answers now and did not in the earlier run")
 		}
@@ -126,18 +135,6 @@ func Compare(before, after model.Run, prior, current []model.Observation) ([]mod
 		}
 	}
 
-	asked := func(r model.Run, k webKey) bool {
-		t, ok := r.Coverage.Target(k.addr)
-		return ok && slices.Contains(r.Coverage.Methods, model.MethodHTTP) && slices.Contains(t.Open, k.port) && !slices.Contains(t.Unidentified, k.port)
-	}
-	names := func(x index, host string) bool {
-		for k := range x.web {
-			if k.host == host {
-				return true
-			}
-		}
-		return host == ""
-	}
 	for k, o := range was.web {
 		if n, ok := is.web[k]; ok {
 			if from, to := webDiff(o.Web, n.Web); from != "" || to != "" {
@@ -146,18 +143,18 @@ func Compare(before, after model.Run, prior, current []model.Observation) ([]mod
 			continue
 		}
 		// If the port itself is not open any more, the service says so.
-		if asked(after, k) && names(is, k.host) && !replaced[k.addr] {
+		if after.Coverage.Asked(k.scheme, k.addr, k.host, k.port) && !replaced[k.addr] {
 			add(model.ChangeNoResponse, "web", k.addr, k.port, k.host, k.scheme, "", "the port is open, but this endpoint did not answer as before")
 		}
 	}
 	for k, o := range is.web {
-		if _, ok := was.web[k]; ok || !asked(before, k) {
+		if _, ok := was.web[k]; ok || before.Coverage.State(k.addr, k.port) != model.PortOpen {
 			continue
 		}
-		if names(was, k.host) {
+		if before.Coverage.Asked(k.scheme, k.addr, k.host, k.port) {
 			add(model.ChangeNew, "web", k.addr, k.port, k.host, "", k.scheme+" "+o.Web.Title, "a web endpoint answers on a port that was open before")
 		} else {
-			add(model.ChangeFirstTested, "web", k.addr, k.port, k.host, "", k.scheme+" "+o.Web.Title, "answers; the earlier run did not use this host name")
+			add(model.ChangeFirstTested, "web", k.addr, k.port, k.host, "", k.scheme+" "+o.Web.Title, "answers; the earlier run did not ask for it")
 		}
 	}
 	slices.SortFunc(out, func(a, b model.Change) int {

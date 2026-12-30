@@ -20,6 +20,8 @@ const MaxInterval = 30 * 24 * time.Hour
 // Store is where schedules and their history live.
 type Store interface {
 	SaveSchedule(ctx context.Context, s model.Schedule) error
+	// UpdateSchedule changes a schedule and fails if it was deleted.
+	UpdateSchedule(ctx context.Context, s model.Schedule) error
 	Schedule(ctx context.Context, id string) (model.Schedule, error)
 	Schedules(ctx context.Context) ([]model.Schedule, error)
 	Approval(ctx context.Context, id string) (model.Approval, error)
@@ -41,12 +43,13 @@ type Scheduler struct {
 	active string
 	cancel context.CancelFunc
 	closed bool
+	held   map[string]bool // stopped, though storage could not record it
 	wg     sync.WaitGroup
 }
 
 // New returns a scheduler.
 func New(s Store, check func(context.Context, model.Approval) error, run Runner, minInterval time.Duration) *Scheduler {
-	return &Scheduler{store: s, check: check, run: run, min: minInterval}
+	return &Scheduler{store: s, check: check, run: run, min: minInterval, held: map[string]bool{}}
 }
 
 func (s *Scheduler) event(ctx context.Context, id string, at time.Time, event, detail string) error {
@@ -71,6 +74,7 @@ func (s *Scheduler) Enable(ctx context.Context, x model.Schedule, a model.Approv
 	if err := s.store.SaveSchedule(ctx, x); err != nil {
 		return err
 	}
+	delete(s.held, x.ID)
 	return s.event(ctx, x.ID, now, "enabled", "every "+x.Interval.String())
 }
 
@@ -87,17 +91,20 @@ func (s *Scheduler) Pause(ctx context.Context, id, reason string) error {
 func (s *Scheduler) halt(ctx context.Context, id string, state model.ScheduleState, reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Stopping comes first and does not depend on storage.
+	s.held[id] = true
+	if s.active == id {
+		s.cancel()
+	}
 	x, err := s.store.Schedule(ctx, id)
 	if err != nil {
 		return err
 	}
 	x.State, x.Reason, x.NextRunAt = state, reason, time.Time{}
-	if err := s.store.SaveSchedule(ctx, x); err != nil {
-		return err
+	if err := s.store.UpdateSchedule(ctx, x); err != nil {
+		return fmt.Errorf("it is stopped until Netra restarts, but that could not be stored: %w", err)
 	}
-	if s.active == id {
-		s.cancel()
-	}
+	delete(s.held, id)
 	return s.event(ctx, id, time.Now().UTC(), string(state), reason)
 }
 
@@ -115,7 +122,14 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) error {
 	slices.SortFunc(all, func(a, b model.Schedule) int { return a.NextRunAt.Compare(b.NextRunAt) })
 	var errs []error
 	for _, x := range all {
-		if x.State != model.ScheduleEnabled || x.NextRunAt.IsZero() || now.Before(x.NextRunAt) {
+		if x.State != model.ScheduleEnabled || x.NextRunAt.IsZero() || s.held[x.ID] {
+			continue
+		}
+		if x.NextRunAt.Sub(now) > x.Interval { // it would wait for a clock that was wrong
+			x.NextRunAt = now.Add(x.Interval)
+			errs = append(errs, s.store.UpdateSchedule(ctx, x), s.event(ctx, x.ID, now, "clock", "the clock was set back; the next run was moved"))
+		}
+		if now.Before(x.NextRunAt) {
 			continue
 		}
 		if s.active != "" && s.active != x.ID {
@@ -133,11 +147,11 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) error {
 			errs = append(errs, s.event(ctx, x.ID, now, "missed", fmt.Sprintf("%d runs did not take place", late)))
 		}
 		if s.active == x.ID {
-			errs = append(errs, s.store.SaveSchedule(ctx, x))
+			errs = append(errs, s.store.UpdateSchedule(ctx, x))
 			continue
 		}
 		x.LastRunAt = now
-		if err := s.store.SaveSchedule(ctx, x); err != nil {
+		if err := s.store.UpdateSchedule(ctx, x); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -192,7 +206,7 @@ func (s *Scheduler) carryOut(ctx context.Context, cancel context.CancelFunc, x m
 		cur.LastRunID = run.ID
 	}
 	// There is nobody to return an error to; the next tick tries storage again.
-	_ = s.store.SaveSchedule(ctx, cur)
+	_ = s.store.UpdateSchedule(ctx, cur)
 	_ = s.event(ctx, x.ID, time.Now().UTC(), event, detail)
 }
 

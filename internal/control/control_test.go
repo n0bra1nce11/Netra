@@ -85,3 +85,43 @@ func TestBoundedRequests(t *testing.T) {
 		t.Errorf("a bad request broke the server: %v", err)
 	}
 }
+
+func TestCloseDoesNotWaitForIdleClients(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Listen(dir, func(context.Context, string, string) (any, error) { return 1, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := net.Dial("unix", filepath.Join(dir, socketName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	time.Sleep(50 * time.Millisecond)
+	at := time.Now()
+	s.Close()
+	if d := time.Since(at); d > time.Second {
+		t.Errorf("Close took %s", d)
+	}
+}
+
+func TestLongDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("d", 120))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := Call(t.Context(), dir, "x", "", nil); !errors.Is(err, ErrNotRunning) {
+		t.Errorf("%v", err)
+	}
+	s, err := Listen(dir, func(context.Context, string, string) (any, error) { return 1, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Call(t.Context(), dir, "x", "", nil); err != nil {
+		t.Error(err)
+	}
+	s.Close()
+	if _, err := os.Lstat(filepath.Join(dir, socketName)); !os.IsNotExist(err) {
+		t.Error("the socket was left behind")
+	}
+}

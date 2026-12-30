@@ -48,6 +48,18 @@ func (p *Prober) secure(ctx context.Context, a model.Approval, target netip.Addr
 	return &o, nil
 }
 
+// recordable moves a date a certificate claims into the years that can be
+// stored; the certificate itself was judged by the original.
+func recordable(t time.Time) time.Time {
+	first, last := time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	if t = t.UTC(); t.Before(first) {
+		return first
+	} else if t.After(last) {
+		return last
+	}
+	return t
+}
+
 func certificate(s tls.ConnectionState, name string, now time.Time) (*model.Certificate, bool) {
 	if len(s.PeerCertificates) == 0 {
 		return nil, false
@@ -62,7 +74,7 @@ func certificate(s tls.ConnectionState, name string, now time.Time) (*model.Cert
 	sum := sha256.Sum256(leaf.Raw)
 	c := &model.Certificate{
 		Subject: clean(leaf.Subject.CommonName), Issuer: clean(leaf.Issuer.CommonName),
-		NotBefore: leaf.NotBefore.UTC(), NotAfter: leaf.NotAfter.UTC(),
+		NotBefore: recordable(leaf.NotBefore), NotAfter: recordable(leaf.NotAfter),
 		SelfSigned:  leaf.CheckSignatureFrom(leaf) == nil,
 		Expired:     now.After(leaf.NotAfter) || now.Before(leaf.NotBefore),
 		NameMatches: leaf.VerifyHostname(name) == nil,

@@ -19,6 +19,7 @@ type mem struct {
 	s      map[string]model.Schedule
 	a      map[string]model.Approval
 	events []string
+	full   bool
 }
 
 func (m *mem) SaveSchedule(_ context.Context, s model.Schedule) error {
@@ -26,6 +27,15 @@ func (m *mem) SaveSchedule(_ context.Context, s model.Schedule) error {
 	defer m.mu.Unlock()
 	m.s[s.ID] = s
 	return nil
+}
+func (m *mem) UpdateSchedule(ctx context.Context, s model.Schedule) error {
+	if m.full {
+		return errors.New("full")
+	}
+	if _, err := m.Schedule(ctx, s.ID); err != nil {
+		return err
+	}
+	return m.SaveSchedule(ctx, s)
 }
 func (m *mem) Schedule(_ context.Context, id string) (model.Schedule, error) {
 	m.mu.Lock()
@@ -235,5 +245,38 @@ func TestDisableAndClose(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("Close waited for the run instead of cancelling it")
+	}
+}
+
+func TestClockSetBack(t *testing.T) {
+	r := setup(t)
+	r.enable(t, "s")
+	r.gate <- nil
+	r.tick(t, t0.Add(100*time.Hour)) // the clock was wrong
+	r.Wait()
+	r.gate <- nil
+	r.tick(t, t0.Add(time.Hour)) // and is put right
+	r.tick(t, t0.Add(75*time.Minute))
+	r.Wait()
+	if len(r.runs) != 2 || !strings.Contains(r.mem.log(), "clock") {
+		t.Errorf("%d runs, next %s, %s", len(r.runs), r.get("s").NextRunAt.Sub(t0), r.mem.log())
+	}
+}
+
+func TestStopsThoughStorageFails(t *testing.T) {
+	r := setup(t)
+	r.enable(t, "s")
+	r.tick(t, t0.Add(15*time.Minute))
+	<-r.runs
+	r.mem.full = true
+	if err := r.Disable(t.Context(), "s"); err == nil {
+		t.Error("the failure is not reported")
+	}
+	r.Wait() // cancelled, or this would wait for ever
+	r.mem.full = false
+	r.tick(t, t0.Add(time.Hour))
+	r.Wait()
+	if len(r.runs) != 0 {
+		t.Error("it ran again after the user stopped it")
 	}
 }

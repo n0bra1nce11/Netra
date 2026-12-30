@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/n0bra1nce11/Netra/internal/model"
@@ -19,7 +20,24 @@ func (s *Store) SaveApproval(ctx context.Context, a model.Approval) error {
 
 // Approval returns an approval, expired and revoked ones included.
 func (s *Store) Approval(ctx context.Context, id string) (model.Approval, error) {
-	return one[model.Approval](ctx, s, "SELECT doc FROM approvals WHERE id = ?", id)
+	a, err := one[model.Approval](ctx, s, "SELECT doc FROM approvals WHERE id = ?", id)
+	if err != nil {
+		return a, err
+	}
+	revoked, err := s.Revoked(ctx, id)
+	a.Revoked = a.Revoked || revoked
+	return a, err
+}
+
+// Revoked reads whether an approval was withdrawn. It is asked before every
+// connection, so that a revocation in one process stops a scan in another.
+func (s *Store) Revoked(ctx context.Context, id string) (bool, error) {
+	var r bool
+	err := s.db.QueryRowContext(ctx, "SELECT revoked FROM approvals WHERE id = ?", id).Scan(&r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, ErrNotFound
+	}
+	return r, err
 }
 
 // Approvals lists approvals, latest expiry first.
@@ -43,6 +61,18 @@ func (s *Store) SaveSchedule(ctx context.Context, x model.Schedule) error {
 	return s.write(ctx, "INSERT INTO schedules(id, doc) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc", x.ID, d)
 }
 
+// UpdateSchedule replaces a schedule that still exists. It works at the storage
+// limit too, because stopping a schedule must always be possible.
+func (s *Store) UpdateSchedule(ctx context.Context, x model.Schedule) error {
+	d, err := encode(x)
+	if err != nil {
+		return err
+	}
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return affected(tx.ExecContext(ctx, "UPDATE schedules SET doc = ? WHERE id = ?", d, x.ID))
+	})
+}
+
 // Schedules lists all schedules.
 func (s *Store) Schedules(ctx context.Context) ([]model.Schedule, error) {
 	return many[model.Schedule](ctx, s, "SELECT doc FROM schedules ORDER BY doc ->> '$.name', id")
@@ -60,9 +90,21 @@ func (s *Store) DeleteSchedule(ctx context.Context, id string) error {
 	})
 }
 
-// AddScheduleEvent appends to a schedule's history.
+// maxEvents is how much history is kept of one schedule.
+const maxEvents = 1000
+
+// AddScheduleEvent appends to a schedule's history and drops what is beyond
+// maxEvents. The history is small and bounded, so it is not held back at the
+// storage limit.
 func (s *Store) AddScheduleEvent(ctx context.Context, e model.ScheduleEvent) error {
-	return s.write(ctx, "INSERT INTO schedule_events(schedule_id, at, event, detail) VALUES(?,?,?,?)", e.ScheduleID, e.At.UnixNano(), e.Event, e.Detail)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO schedule_events(schedule_id, at, event, detail) VALUES(?,?,?,?)", e.ScheduleID, e.At.UnixNano(), e.Event, e.Detail); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM schedule_events WHERE schedule_id = ?1 AND seq <=
+			(SELECT seq FROM schedule_events WHERE schedule_id = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)`, e.ScheduleID, maxEvents)
+		return err
+	})
 }
 
 // ScheduleEvents returns the latest events, newest first; of all schedules if
@@ -88,16 +130,21 @@ func (s *Store) ScheduleEvents(ctx context.Context, id string) ([]model.Schedule
 
 // Changes lists changes, newest first.
 func (s *Store) Changes(ctx context.Context, q model.Query) (model.Page[model.Change], error) {
-	var f filter
+	f := network(q)
 	if q.RunID != "" {
 		f.and("run_id = ?", q.RunID)
 	}
 	return page[model.Change](ctx, s, "changes", "at DESC, id", q, f)
 }
 
-// Findings lists findings, newest first.
+// Findings lists findings, current ones before those out of date.
 func (s *Store) Findings(ctx context.Context, q model.Query) (model.Page[model.Finding], error) {
-	return page[model.Finding](ctx, s, "findings", "at DESC, id", q, filter{})
+	return page[model.Finding](ctx, s, "findings", "stale, at DESC, id", q, network(q))
+}
+
+// CurrentFindings returns the findings of a network that are not out of date.
+func (s *Store) CurrentFindings(ctx context.Context, networkID string) ([]model.Finding, error) {
+	return many[model.Finding](ctx, s, "SELECT doc FROM findings WHERE network_id = ? AND stale = 0", networkID)
 }
 
 // Finding returns one finding.
@@ -107,7 +154,7 @@ func (s *Store) Finding(ctx context.Context, id string) (model.Finding, error) {
 
 // Unacknowledged counts what the user has not acknowledged yet.
 func (s *Store) Unacknowledged(ctx context.Context) (changes, findings int, err error) {
-	err = s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM changes WHERE acknowledged = 0), (SELECT count(*) FROM findings WHERE acknowledged = 0)").Scan(&changes, &findings)
+	err = s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM changes WHERE acknowledged = 0), (SELECT count(*) FROM findings WHERE acknowledged = 0 AND stale = 0)").Scan(&changes, &findings)
 	return changes, findings, err
 }
 

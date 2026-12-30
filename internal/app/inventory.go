@@ -75,6 +75,32 @@ func (a *App) SetBaseline(ctx context.Context, runID string) error {
 	return a.Store.SetBaseline(ctx, runID)
 }
 
+// ClearBaseline removes the reference of a network, with the findings about
+// differences from it.
+func (a *App) ClearBaseline(ctx context.Context, networkID string) error {
+	return a.Store.ClearBaseline(ctx, networkID)
+}
+
+// Baselines returns the reference run of each network that has one.
+func (a *App) Baselines(ctx context.Context) (map[string]string, error) {
+	return a.Store.Baselines(ctx)
+}
+
+// Device returns one device.
+func (a *App) Device(ctx context.Context, id string) (model.Device, error) {
+	return a.Store.Device(ctx, id)
+}
+
+// Service returns one service.
+func (a *App) Service(ctx context.Context, id string) (model.Service, error) {
+	return a.Store.Service(ctx, id)
+}
+
+// Endpoint returns one web endpoint.
+func (a *App) Endpoint(ctx context.Context, id string) (model.Endpoint, error) {
+	return a.Store.Endpoint(ctx, id)
+}
+
 // Devices lists devices.
 func (a *App) Devices(ctx context.Context, q model.Query) (model.Page[model.Device], error) {
 	return a.Store.Devices(ctx, q)
@@ -115,22 +141,17 @@ func (a *App) Acknowledge(ctx context.Context, kind, id string) error {
 	return a.Store.Acknowledge(ctx, kind, id)
 }
 
-// AnnotateDevice stores the user's label and review mark. It waits for a scan
-// being stored, which would otherwise write the old label back.
+// AnnotateDevice stores the user's label and review mark.
 func (a *App) AnnotateDevice(ctx context.Context, id, label string, reviewed bool) error {
 	label, err := clean("label", label, 100, true)
 	if err != nil {
 		return err
 	}
-	a.inventory.Lock()
-	defer a.inventory.Unlock()
 	return a.Store.AnnotateDevice(ctx, id, label, reviewed, a.Now().UTC())
 }
 
 // ReviewService stores the user's review mark.
 func (a *App) ReviewService(ctx context.Context, id string, reviewed bool) error {
-	a.inventory.Lock()
-	defer a.inventory.Unlock()
 	return a.Store.ReviewService(ctx, id, reviewed, a.Now().UTC())
 }
 
@@ -201,20 +222,36 @@ func (a *App) History(ctx context.Context, subject string) ([]model.Annotation, 
 	return a.Store.Annotations(ctx, subject)
 }
 
+// all reads every page of a list.
+func all[T any](ctx context.Context, q model.Query, get func(context.Context, model.Query) (model.Page[T], error)) (out []T, err error) {
+	q.Limit = model.MaxPage
+	for {
+		q.Offset = len(out)
+		p, err := get(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p.Items...)
+		if len(p.Items) == 0 || len(out) >= p.Total {
+			return out, nil
+		}
+	}
+}
+
 // Suggestions names endpoints that may belong together and are not in the
 // same application already.
 func (a *App) Suggestions(ctx context.Context) ([]model.LinkSuggestion, error) {
-	ends, err := a.Store.Endpoints(ctx, model.Query{Limit: model.MaxPage})
+	ends, err := all(ctx, model.Query{}, a.Store.Endpoints)
 	if err != nil {
 		return nil, err
 	}
-	apps, err := a.Store.Applications(ctx, model.Query{Limit: model.MaxPage})
+	apps, err := all(ctx, model.Query{}, a.Store.Applications)
 	if err != nil {
 		return nil, err
 	}
 	out := []model.LinkSuggestion{}
-	for _, s := range registry.SuggestLinks(ends.Items) {
-		together := slices.ContainsFunc(apps.Items, func(x model.Application) bool {
+	for _, s := range registry.SuggestLinks(ends) {
+		together := slices.ContainsFunc(apps, func(x model.Application) bool {
 			return !slices.ContainsFunc(s.EndpointIDs, func(id string) bool {
 				return !slices.ContainsFunc(x.Links, func(l model.ApplicationLink) bool { return l.EndpointID == id })
 			})
@@ -237,6 +274,9 @@ type TopologyNetwork struct {
 	Services  []model.Service       `json:"services"`
 	Endpoints []model.Endpoint      `json:"endpoints"`
 	Total     int                   `json:"total_devices"`
+	// The lists stop at one page; these say how much there is.
+	TotalServices  int `json:"total_services"`
+	TotalEndpoints int `json:"total_endpoints"`
 }
 
 // Topology returns the logical structure of every scanned network.
@@ -260,7 +300,7 @@ func (a *App) Topology(ctx context.Context) ([]TopologyNetwork, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, TopologyNetwork{r.NetworkID, r.Network, r.StartedAt, d.Items, s.Items, e.Items, d.Total})
+		out = append(out, TopologyNetwork{ID: r.NetworkID, Identity: r.Network, LastRunAt: r.StartedAt, Devices: d.Items, Services: s.Items, Endpoints: e.Items, Total: d.Total, TotalServices: s.Total, TotalEndpoints: e.Total})
 	}
 	return out, nil
 }

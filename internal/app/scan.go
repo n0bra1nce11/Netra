@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/n0bra1nce11/Netra/internal/adapter"
@@ -15,6 +16,7 @@ import (
 	"github.com/n0bra1nce11/Netra/internal/policy"
 	"github.com/n0bra1nce11/Netra/internal/registry"
 	"github.com/n0bra1nce11/Netra/internal/rules"
+	"github.com/n0bra1nce11/Netra/internal/sanitize"
 	"github.com/n0bra1nce11/Netra/internal/storage"
 )
 
@@ -199,7 +201,17 @@ func (a *App) scan(ctx context.Context, ap model.Approval, scheduleID string, pr
 	run := model.Run{SchemaVersion: model.SchemaVersion, ID: newID(), Source: model.SourceNative, StartedAt: a.Now().UTC(), NetworkID: ap.Plan.NetworkID,
 		Network: ap.Plan.Network, ScopeName: ap.Plan.Name, Profile: ap.Plan.Profile, ApprovalID: ap.ID, ScheduleID: scheduleID}
 	var obs []model.Observation
-	cov, serr := a.engine.Scan(ctx, ap, func(o model.Observation) error { obs = append(obs, o); return nil }, func(attempted, open int) {
+	dropped := 0
+	cov, serr := a.engine.Scan(ctx, ap, func(o model.Observation) error {
+		// One answer that cannot be stored must not cost the others.
+		o = sanitize.Observation(o)
+		if model.ValidateObservation(o) != nil {
+			dropped++
+			return nil
+		}
+		obs = append(obs, o)
+		return nil
+	}, func(attempted, open int) {
 		if progress != nil {
 			progress(model.Job{State: model.JobRunning, Planned: ap.Plan.Estimate.ConnectAttempts, Attempted: attempted, Found: open})
 		}
@@ -207,12 +219,17 @@ func (a *App) scan(ctx context.Context, ap model.Approval, scheduleID string, pr
 	if serr != nil && cov.Attempted == 0 && len(obs) == 0 {
 		return model.Run{}, serr // nothing was learnt; there is no run to keep
 	}
+	if dropped > 0 {
+		cov.Truncated = true
+		cov.Reason = strings.TrimPrefix(cov.Reason+"; ", "; ") + fmt.Sprintf("%d answers could not be recorded", dropped)
+	}
 	run.FinishedAt, run.Coverage = a.Now().UTC(), cov
 	switch {
 	case errors.Is(serr, context.Canceled):
 		run.State = model.JobCancelled
 	case serr != nil:
-		run.State, run.Error = model.JobPartial, serr.Error()
+		run.State = model.JobPartial
+		run.Error, _ = sanitize.Text(serr.Error())
 	case !cov.Complete():
 		run.State = model.JobPartial
 	default:
@@ -220,19 +237,20 @@ func (a *App) scan(ctx context.Context, ap model.Approval, scheduleID string, pr
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTime)
 	defer cancel()
-	if err := a.save(sctx, run, obs); err != nil {
+	if err := a.save(sctx, &run, obs); err != nil {
 		return model.Run{}, fmt.Errorf("the scan ran, but its result could not be stored: %w", errors.Join(err, serr))
 	}
-	run.Observations = len(obs)
 	return run, serr
 }
 
 // save derives inventory, changes and findings from a run and stores them
 // with it.
-func (a *App) save(ctx context.Context, run model.Run, obs []model.Observation) error {
+func (a *App) save(ctx context.Context, r *model.Run, obs []model.Observation) error {
 	a.inventory.Lock()
 	defer a.inventory.Unlock()
-	in := storage.Scan{Run: run, Observations: obs, Coverage: run.Coverage}
+	r.Observations = len(obs)
+	run := *r
+	in := storage.Scan{Observations: obs, Coverage: run.Coverage}
 	if run.Source == model.SourceNative {
 		inv, err := a.Store.Inventory(ctx, run.NetworkID)
 		if err != nil {
@@ -240,47 +258,76 @@ func (a *App) save(ctx context.Context, run model.Run, obs []model.Observation) 
 		}
 		inv = registry.Apply(inv, run, obs)
 		in.Devices, in.Services, in.Endpoints = inv.Devices, inv.Services, inv.Endpoints
-		if in.Changes, err = a.diff(ctx, a.Store.PreviousRun, run, obs); err != nil {
-			return err
-		}
-		base, err := a.diff(ctx, func(ctx context.Context, r model.Run) (model.Run, error) { return a.Store.Baseline(ctx, r.NetworkID) }, run, obs)
+		prev, err := a.previous(ctx, run)
 		if err != nil {
 			return err
 		}
-		in.Findings = rules.Evaluate(ctx, rules.Input{Run: run, Observations: obs, Changes: in.Changes, Baseline: base})
-		for i, f := range in.Findings {
-			old, err := a.Store.Finding(ctx, f.ID)
-			if errors.Is(err, storage.ErrNotFound) {
-				continue
-			} else if err != nil {
+		if prev.ID != "" {
+			r.ComparedWith = prev.ID
+			if in.Changes, err = a.diff(ctx, prev, run, obs); err != nil {
 				return err
 			}
-			f.Occurrences = old.Occurrences + 1
-			// What was acknowledged is the evidence, not the subject.
-			f.Acknowledged = old.Acknowledged && old.Evidence == f.Evidence && old.Level == f.Level
-			in.Findings[i] = f
+		}
+		base, err := a.Store.Baseline(ctx, run.NetworkID)
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		based := err == nil && base.Coverage.CanCompare(run.Coverage)
+		var deviations []model.Change
+		if based {
+			if deviations, err = a.diff(ctx, base, run, obs); err != nil {
+				return err
+			}
+		}
+		in.Findings = rules.Evaluate(ctx, rules.Input{Run: run, Observations: obs, Changes: in.Changes, Baseline: deviations})
+		found := map[string]bool{}
+		for i := range in.Findings {
+			f := &in.Findings[i]
+			f.DeviceID, found[f.ID] = inv.Holder(run.NetworkID, f.Address), true
+		}
+		old, err := a.Store.CurrentFindings(ctx, run.NetworkID)
+		if err != nil {
+			return err
+		}
+		for _, f := range old {
+			if !found[f.ID] && rules.OutOfDate(run, f, based) {
+				in.OutOfDate = append(in.OutOfDate, f.ID)
+			}
 		}
 	}
+	in.Run = *r
 	return a.Store.SaveScan(ctx, in)
 }
 
-// diff compares a run with the one another function finds for it.
-func (a *App) diff(ctx context.Context, find func(context.Context, model.Run) (model.Run, error), run model.Run, obs []model.Observation) ([]model.Change, error) {
-	before, err := find(ctx, run)
-	if errors.Is(err, storage.ErrNotFound) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
+// previous returns the run to compare a new one with: the latest that asked
+// everything the new one asked, or else the latest that has anything in
+// common with it. Other scopes and interrupted runs must not hide a change.
+// The result has no ID if there is none.
+func (a *App) previous(ctx context.Context, run model.Run) (model.Run, error) {
+	all, err := a.Store.EarlierRuns(ctx, run)
+	if err != nil {
+		return model.Run{}, err
 	}
+	for _, r := range all {
+		if r.Coverage.Covers(run.Coverage) {
+			return r, nil
+		}
+	}
+	for _, r := range all {
+		if r.Coverage.CanCompare(run.Coverage) {
+			return r, nil
+		}
+	}
+	return model.Run{}, nil
+}
+
+// diff compares a new run with a stored one.
+func (a *App) diff(ctx context.Context, before, run model.Run, obs []model.Observation) ([]model.Change, error) {
 	prior, err := a.Store.Observations(ctx, before.ID)
 	if err != nil {
 		return nil, err
 	}
-	c, err := compare.Compare(before, run, prior, obs)
-	if errors.Is(err, compare.ErrIncomparable) {
-		return nil, nil
-	}
-	return c, err
+	return compare.Compare(before, run, prior, obs)
 }
 
 // Import stores the results of an external scanner as a separate run.
@@ -289,7 +336,8 @@ func (a *App) Import(ctx context.Context, r io.Reader) (model.Run, error) {
 	if err != nil {
 		return model.Run{}, asInput(err)
 	}
-	return run, a.save(ctx, run, obs)
+	err = a.save(ctx, &run, obs)
+	return run, err
 }
 
 // Compare lists the differences between two stored runs.

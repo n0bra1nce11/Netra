@@ -162,3 +162,29 @@ func TestDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestHostStatementsNeedTheRightPorts(t *testing.T) {
+	full := func(id string) *side {
+		return mk(id, tc(model.HostReachable, p(80), nil, p(21), nil)).svc(ip, 80, "http", "")
+	}
+	hosts := func(c []model.Change) (out []model.ChangeKind) {
+		for _, x := range c {
+			if x.Subject == "host" {
+				out = append(out, x.Kind)
+			}
+		}
+		return out
+	}
+	part := tc(model.HostUnresponsive, nil, nil, p(21), p(80))
+	if h := hosts(diff(t, full("a"), mk("b", part))); len(h) != 1 || h[0] != model.ChangeUnknown {
+		t.Errorf("port 80 was not tried: %v", h)
+	}
+	if h := hosts(diff(t, mk("a", part), full("b"))); len(h) != 1 || h[0] != model.ChangeFirstTested {
+		t.Errorf("port 80 had not been tried: %v", h)
+	}
+	failed := tc(model.HostUnknown, nil, nil, nil, nil)
+	failed.Errors = p(21, 80)
+	if h := hosts(diff(t, mk("a", failed), full("b"))); len(h) != 1 || h[0] != model.ChangeFirstTested {
+		t.Errorf("every attempt had failed here: %v", h)
+	}
+}

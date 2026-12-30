@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"net/netip"
 	"regexp"
 	"strings"
 	"testing"
@@ -169,5 +170,13 @@ func TestEmptyReport(t *testing.T) {
 	}
 	if err := Render(t.Context(), &bytes.Buffer{}, "pdf", r); err == nil {
 		t.Error("accepted an unknown format")
+	}
+}
+
+func TestApprovedHostnamesAreMinimized(t *testing.T) {
+	r := model.Report{Runs: []model.Run{{ID: "r", Coverage: model.Coverage{Hostnames: []model.HostMapping{{Name: "payroll.corp", Address: netip.MustParseAddr("10.77.0.9")}}}}}}
+	b, err := json.Marshal(Minimize(r, Disclosure{}))
+	if err != nil || strings.Contains(string(b), "payroll") || strings.Contains(string(b), "10.77.0.9") {
+		t.Errorf("%s %v", b, err)
 	}
 }

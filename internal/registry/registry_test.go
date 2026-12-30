@@ -175,3 +175,22 @@ func TestSuggestLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialRunDoesNotSilenceDevice(t *testing.T) {
+	r := func(id string, tc model.TargetCoverage) model.Run {
+		tc.Address = "10.0.0.5"
+		return model.Run{ID: id, Source: model.SourceNative, NetworkID: "n", FinishedAt: time.Now(), Coverage: model.Coverage{NetworkID: "n", Methods: model.ActiveMethods, Targets: []model.TargetCoverage{tc}}}
+	}
+	ev := model.Evidence{ObservedAt: time.Now()}
+	inv := Apply(Inventory{}, r("1", model.TargetCoverage{Host: model.HostReachable, Open: []uint16{80}}), []model.Observation{
+		{Kind: model.KindHost, Address: "10.0.0.5", Host: model.HostReachable, Evidence: ev},
+		{Kind: model.KindService, Address: "10.0.0.5", Port: 80, Protocol: "tcp", State: model.PortOpen, Evidence: ev}})
+	inv = Apply(inv, r("2", model.TargetCoverage{Host: model.HostUnresponsive, NoResponse: []uint16{21}, Untested: []uint16{80}}), nil)
+	if inv.Devices[0].State != model.HostReachable {
+		t.Errorf("%s, though the port it answered on was not tried", inv.Devices[0].State)
+	}
+	inv = Apply(inv, r("3", model.TargetCoverage{Host: model.HostUnresponsive, NoResponse: []uint16{80}}), nil)
+	if inv.Devices[0].State != model.HostUnresponsive {
+		t.Errorf("%s", inv.Devices[0].State)
+	}
+}

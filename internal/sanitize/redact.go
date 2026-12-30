@@ -135,6 +135,12 @@ func location(v string) (string, bool) {
 	return s, cut || more
 }
 
+func plainName(s string) bool {
+	return len(s) <= 253 && !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-')
+	})
+}
+
 // Observation applies the privacy rules to every text field. Storage calls it
 // again, whatever the source of the observation.
 func Observation(o model.Observation) model.Observation {
@@ -148,7 +154,11 @@ func Observation(o model.Observation) model.Observation {
 		return v
 	}
 	o.Evidence.Note = clean("note", o.Evidence.Note)
-	o.Hostname = clean("note", o.Hostname)
+	// A name in a live result is one the user entered and policy checked, and
+	// two long names must not become the same one.
+	if o.Evidence.Source != model.SourceNative || !plainName(o.Hostname) {
+		o.Hostname = clean("note", o.Hostname)
+	}
 	if o.Service != nil {
 		s := *o.Service
 		s.Name, s.Product, s.Version, s.Basis = clean("product", s.Name), clean("product", s.Product), clean("version", s.Version), clean("note", s.Basis)

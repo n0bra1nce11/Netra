@@ -81,9 +81,23 @@ func sh(t *testing.T, args ...string) {
 	}
 }
 
+// useNetwork makes the kernel learn the gateway's hardware address, as any
+// ordinary use of a network does.
+func useNetwork(t *testing.T) {
+	t.Helper()
+	if c, err := net.DialTimeout("tcp", "10.77.0.1:9", time.Second); err == nil {
+		c.Close()
+	}
+}
+
 func TestLabScan(t *testing.T) {
 	needLab(t)
 	p, e := engine()
+	sh(t, "ip", "neigh", "flush", "dev", "lab0")
+	if _, err := p.Preview(t.Context(), model.Scope{Interface: "lab0", Targets: []string{"10.77.0.5"}}, model.Profile{Ports: []uint16{22}, Methods: model.ActiveMethods}); !errors.Is(err, policy.ErrUnidentified) {
+		t.Errorf("a network with an unknown gateway: %v", err)
+	}
+	useNetwork(t)
 	fixture(t, "/reset")
 	a := approve(t, p, model.Scope{Interface: "lab0", Targets: []string{"10.77.0.0/28", "10.88.0.5"}, Exclusions: []string{"10.77.0.6"}, AllowRouted: true}, 22, 25, 18080, 18443)
 	if tr := fixture(t, "/trace"); tr.Syns != 0 || len(tr.Seen) != 0 {
@@ -148,6 +162,7 @@ func TestLabScan(t *testing.T) {
 // run; nothing may follow it there.
 func TestLabRouteChange(t *testing.T) {
 	needLab(t)
+	useNetwork(t)
 	p, e := engine()
 	a := approve(t, p, model.Scope{Interface: "lab0", Targets: []string{"10.88.0.0/26"}, AllowRouted: true}, 81, 82, 83, 84)
 	sh(t, "ip", "link", "add", "alt0", "type", "dummy")

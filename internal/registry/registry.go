@@ -52,9 +52,11 @@ func Apply(prior Inventory, run model.Run, obs []model.Observation) Inventory {
 		if t.Host == model.HostUntested {
 			continue
 		}
-		if i := current(inv.Devices, run.NetworkID, t.Address); i >= 0 {
-			inv.Devices[i].State, inv.Devices[i].LastChecked = t.Host, at
+		i := current(inv.Devices, run.NetworkID, t.Address)
+		if i < 0 || t.Host == model.HostUnknown || (t.Host != model.HostReachable && !askedAgain(inv, inv.Devices[i], run.Coverage)) {
+			continue
 		}
+		inv.Devices[i].State, inv.Devices[i].LastChecked = t.Host, at
 	}
 	for _, o := range obs {
 		i := current(inv.Devices, run.NetworkID, o.Address)
@@ -93,9 +95,12 @@ func Apply(prior Inventory, run model.Run, obs []model.Observation) Inventory {
 	cov := run.Coverage
 	for k := range inv.Services {
 		s := &inv.Services[k]
-		i := current(inv.Devices, run.NetworkID, s.Address)
-		if i < 0 || inv.Devices[i].ID != s.DeviceID || s.Protocol != "tcp" {
-			continue // a record of a device that no longer holds the address
+		if s.NetworkID != run.NetworkID || s.Protocol != "tcp" {
+			continue
+		}
+		if i := current(inv.Devices, run.NetworkID, s.Address); i < 0 || inv.Devices[i].ID != s.DeviceID {
+			s.State = model.PortUntested // another device holds the address now
+			continue
 		}
 		if st := cov.State(s.Address, s.Port); st != model.PortUntested && st != model.PortError {
 			s.State, s.LastChecked = st, at
@@ -108,8 +113,7 @@ func Apply(prior Inventory, run model.Run, obs []model.Observation) Inventory {
 			continue
 		}
 		if st == model.PortOpen && e.LastRunID != run.ID {
-			t, _ := cov.Target(e.Address)
-			if !slices.Contains(cov.Methods, model.MethodHTTP) || slices.Contains(t.Unidentified, e.Port) {
+			if !cov.Asked(e.Scheme, e.Address, e.Hostname, e.Port) {
 				continue // the port is open, but nobody asked for the page
 			}
 			st = model.PortNoResponse // the port answers, this endpoint does not
@@ -117,6 +121,30 @@ func Apply(prior Inventory, run model.Run, obs []model.Observation) Inventory {
 		e.State, e.LastChecked = st, at
 	}
 	return inv
+}
+
+// askedAgain reports whether a run tried a port the device is known to answer
+// on, without which its silence means nothing. Devices without a known open
+// port have nothing better than the run's word.
+func askedAgain(inv Inventory, d model.Device, c model.Coverage) bool {
+	known := false
+	for _, s := range inv.Services {
+		if s.DeviceID == d.ID && s.State == model.PortOpen && s.Protocol == "tcp" {
+			known = true
+			if c.Tested(s.Address, s.Port) {
+				return true
+			}
+		}
+	}
+	return !known
+}
+
+// Holder returns the ID of the device that holds an address now, if any.
+func (inv Inventory) Holder(network, addr string) string {
+	if i := current(inv.Devices, network, addr); i >= 0 {
+		return inv.Devices[i].ID
+	}
+	return ""
 }
 
 // Reconcile matches host observations of one network with known devices.
@@ -130,6 +158,16 @@ func Reconcile(prior []model.Device, network string, obs []model.Observation) []
 		i := current(out, network, o.Address)
 		if i >= 0 && o.MAC != "" && out[i].MAC != "" && out[i].MAC != o.MAC {
 			out[i].Superseded = true
+			if k := slices.IndexFunc(out, func(d model.Device) bool {
+				return d.NetworkID == network && d.Address == o.Address && d.MAC == o.MAC
+			}); k >= 0 { // it is back
+				d := &out[k]
+				d.Superseded, d.State, d.LastChecked = false, o.Host, seen
+				if o.Host == model.HostReachable {
+					d.LastSeen = seen
+				}
+				continue
+			}
 			d := fresh(out, network, o)
 			d.Uncertain = true
 			d.IdentityNote = "another hardware address answered here before; this may be a different device, or the same one with a new address"
@@ -144,7 +182,9 @@ func Reconcile(prior []model.Device, network string, obs []model.Observation) []
 		if o.Host == model.HostReachable {
 			d.LastSeen = seen
 		}
-		d.LastChecked, d.State = seen, o.Host
+		if o.Host == model.HostReachable || d.State != model.HostReachable {
+			d.LastChecked, d.State = seen, o.Host
+		}
 		switch {
 		case o.MAC == "":
 			d.Uncertain, d.IdentityNote = true, "matched by IP address only"

@@ -156,7 +156,8 @@ func (s *Store) Application(ctx context.Context, id string) (model.Application, 
 }
 
 func (s *Store) links(ctx context.Context, id string) ([]model.ApplicationLink, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT endpoint_id, environment, confirmed_at FROM application_links WHERE application_id = ? ORDER BY confirmed_at, endpoint_id", id)
+	rows, err := s.db.QueryContext(ctx, `SELECT l.endpoint_id, l.environment, l.confirmed_at, l.device_id != coalesce(e.doc ->> '$.device_id', '')
+		FROM application_links l JOIN endpoints e ON e.id = l.endpoint_id WHERE l.application_id = ? ORDER BY l.confirmed_at, l.endpoint_id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func (s *Store) links(ctx context.Context, id string) ([]model.ApplicationLink, 
 	for rows.Next() {
 		var l model.ApplicationLink
 		var at int64
-		if err := rows.Scan(&l.EndpointID, &l.Environment, &at); err != nil {
+		if err := rows.Scan(&l.EndpointID, &l.Environment, &at, &l.NeedsConfirmation); err != nil {
 			return nil, err
 		}
 		l.ConfirmedAt = time.Unix(0, at).UTC()
@@ -198,8 +199,9 @@ func (s *Store) Link(ctx context.Context, appID, endpointID, environment string,
 		if n != 1 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO application_links(application_id, endpoint_id, environment, confirmed_at) VALUES(?,?,?,?)
-			ON CONFLICT DO UPDATE SET environment = excluded.environment, confirmed_at = excluded.confirmed_at`, appID, endpointID, environment, at.UnixNano()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO application_links(application_id, endpoint_id, device_id, environment, confirmed_at)
+			SELECT ?, id, coalesce(doc ->> '$.device_id', ''), ?, ? FROM endpoints WHERE id = ?
+			ON CONFLICT DO UPDATE SET device_id = excluded.device_id, environment = excluded.environment, confirmed_at = excluded.confirmed_at`, appID, environment, at.UnixNano(), endpointID); err != nil {
 			return err
 		}
 		return note(ctx, tx, at, "application:"+appID, "linked", fmt.Sprintf("endpoint %s, environment %q", endpointID, environment))
