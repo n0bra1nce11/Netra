@@ -169,10 +169,10 @@ func (e *Engine) hosts(ctx context.Context, a model.Approval, cov *coverage, den
 		if !t.Gateway.IsValid() {
 			mac = macs[t.Address]
 		}
-		if t.Local {
-			mac = a.Plan.Network.InterfaceMAC
-		}
 		state := cov.host(i, mac != "")
+		if t.Local {
+			mac = a.Plan.Network.InterfaceMAC // known without any neighbour entry
+		}
 		m := model.MethodTCPConnect
 		switch state {
 		case model.HostReachable:

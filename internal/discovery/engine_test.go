@@ -172,7 +172,11 @@ func TestCoverageOnCancel(t *testing.T) {
 	for _, x := range cov.Targets {
 		tested += len(x.Open) + len(x.Closed) + len(x.NoResponse) + len(x.Errors)
 		untested += len(x.Untested)
-		if len(x.Untested) == 2 && x.Host != model.HostUntested {
+		want := model.HostUntested
+		if x.Address == "10.77.0.1" { // the gateway has a neighbour entry anyway
+			want = model.HostPreviously
+		}
+		if len(x.Untested) == 2 && x.Host != want {
 			t.Errorf("%s was never tried but is %s", x.Address, x.Host)
 		}
 	}
