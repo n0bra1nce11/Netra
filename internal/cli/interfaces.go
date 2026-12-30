@@ -13,14 +13,13 @@ import (
 )
 
 func interfacesCmd() *cobra.Command {
-	var asJSON bool
-	c := &cobra.Command{Use: "interfaces", Short: "List network interfaces; sends no traffic", Args: args(cobra.NoArgs),
+	return &cobra.Command{Use: "interfaces", Short: "List network interfaces; sends no traffic", Args: args(cobra.NoArgs),
 		RunE: func(c *cobra.Command, _ []string) error {
 			ifs, err := platform.New().Interfaces(c.Context())
 			if err != nil {
 				return err
 			}
-			if asJSON {
+			if wantJSON(c) {
 				return writeJSON(c.OutOrStdout(), struct {
 					SchemaVersion int               `json:"schema_version"`
 					Interfaces    []model.Interface `json:"interfaces"`
@@ -41,6 +40,4 @@ func interfacesCmd() *cobra.Command {
 			}
 			return w.Flush()
 		}}
-	c.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	return c
 }

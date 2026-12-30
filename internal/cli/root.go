@@ -11,6 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/n0bra1nce11/Netra/internal/app"
+	"github.com/n0bra1nce11/Netra/internal/policy"
 	"github.com/n0bra1nce11/Netra/internal/sanitize"
 	"github.com/n0bra1nce11/Netra/internal/version"
 )
@@ -50,8 +52,14 @@ func Execute(ctx context.Context, args []string, in io.Reader, out, errOut io.Wr
 	}
 	fmt.Fprintln(errOut, "netra: "+sanitize.Terminal(err.Error()))
 	var ee *exitError
-	if errors.As(err, &ee) {
+	var ie *app.InputError
+	switch {
+	case errors.As(err, &ee):
 		return ee.code
+	case errors.As(err, &ie):
+		return ExitUsage
+	case errors.Is(err, policy.ErrDenied):
+		return ExitDenied
 	}
 	return ExitError
 }
@@ -72,7 +80,11 @@ func newRoot() *cobra.Command {
 	}
 	root.CompletionOptions.HiddenDefaultCmd = true
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &exitError{ExitUsage, err} })
-	root.AddCommand(versionCmd(), interfacesCmd())
+	root.PersistentFlags().String("state-dir", "", "directory for Netra's data (default $NETRA_STATE_DIR, or ~/.local/state/netra)")
+	root.PersistentFlags().Bool("json", false, "print JSON on standard output")
+	root.AddCommand(versionCmd(), interfacesCmd(), scopeCmd(), profileCmd(), scanCmd(), runCmd(), deviceCmd(), serviceCmd(), endpointCmd(), appCmd(),
+		scheduleCmd(), storageCmd(), doctorCmd(), adapterCmd(), statusCmd())
+	root.AddCommand(historyCmds()...)
 	return root
 }
 
@@ -93,16 +105,13 @@ func writeJSON(w io.Writer, v any) error {
 }
 
 func versionCmd() *cobra.Command {
-	var asJSON bool
-	c := &cobra.Command{Use: "version", Short: "Print the version", Args: args(cobra.NoArgs),
+	return &cobra.Command{Use: "version", Short: "Print the version", Args: args(cobra.NoArgs),
 		RunE: func(c *cobra.Command, _ []string) error {
 			v := version.Get()
-			if asJSON {
+			if wantJSON(c) {
 				return writeJSON(c.OutOrStdout(), v)
 			}
 			_, err := fmt.Fprintf(c.OutOrStdout(), "netra %s (%s, %s, %s)\n", v.Version, v.Commit, v.Go, v.Platform)
 			return err
 		}}
-	c.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	return c
 }
