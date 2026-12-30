@@ -137,9 +137,11 @@ func (s *Store) Changes(ctx context.Context, q model.Query) (model.Page[model.Ch
 	return page[model.Change](ctx, s, "changes", "at DESC, id", q, f)
 }
 
-// Findings lists findings, current ones before those out of date.
+// Findings lists findings: current before out of date, new before seen, and
+// then by how much they matter.
 func (s *Store) Findings(ctx context.Context, q model.Query) (model.Page[model.Finding], error) {
-	return page[model.Finding](ctx, s, "findings", "stale, at DESC, id", q, network(q))
+	return page[model.Finding](ctx, s, "findings",
+		"stale, acknowledged, CASE doc ->> '$.level' WHEN 'attention' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, at DESC, id", q, network(q))
 }
 
 // CurrentFindings returns the findings of a network that are not out of date.

@@ -15,7 +15,7 @@ CREATE INDEX changes_at ON changes(at DESC, id);
 CREATE TABLE findings (
   id TEXT PRIMARY KEY, network_id TEXT NOT NULL, at INTEGER NOT NULL, stale INTEGER NOT NULL, acknowledged INTEGER NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
 ) STRICT;
-CREATE INDEX findings_at ON findings(stale, at DESC, id);
+CREATE INDEX findings_current ON findings(network_id, stale);
 CREATE TABLE devices (
   id TEXT PRIMARY KEY, network_id TEXT NOT NULL, sort TEXT NOT NULL, search TEXT NOT NULL, doc TEXT NOT NULL
 ) STRICT;

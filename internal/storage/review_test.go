@@ -170,3 +170,27 @@ func TestRunListLeavesCoverageOut(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// What needs a person's attention must not be on the second page.
+func TestFindingsThatMatterComeFirst(t *testing.T) {
+	s := open(t, state(t), DefaultLimits())
+	r, _, c := run(1)
+	now := time.Now()
+	f := func(id string, l model.FindingLevel, age time.Duration, seen bool) model.Finding {
+		return model.Finding{ID: id, Level: l, ObservedAt: now.Add(-age), Acknowledged: seen}
+	}
+	in := Scan{Run: r, Coverage: c, OutOfDate: []string{"gone"}, Findings: []model.Finding{
+		f("gone", "attention", 0, false), f("seen", "attention", 0, true), f("info", "info", 0, false),
+		f("review", "review", time.Hour, false), f("older", "attention", 2*time.Hour, false), f("newer", "attention", time.Hour, false)}}
+	if err := s.SaveScan(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Findings(t.Context(), model.Query{})
+	got := ""
+	for _, x := range p.Items {
+		got += x.ID + " "
+	}
+	if err != nil || got != "newer older review info seen gone " {
+		t.Errorf("%q %v", got, err)
+	}
+}

@@ -75,7 +75,7 @@ func (s *Scheduler) Enable(ctx context.Context, x model.Schedule, a model.Approv
 		return err
 	}
 	delete(s.held, x.ID)
-	return s.event(ctx, x.ID, now, "enabled", "every "+x.Interval.String())
+	return s.event(ctx, x.ID, now, "enabled", fmt.Sprintf("every %d minutes", x.Interval/time.Minute))
 }
 
 // Disable stops a schedule and its run in progress.
