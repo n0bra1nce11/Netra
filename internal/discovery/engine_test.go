@@ -362,3 +362,25 @@ func TestEmitErrorStopsRun(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// After a denial the neighbour table may describe another network, so it must
+// not turn an earlier silence into a device.
+func TestNeighborsLeftAloneAfterDenial(t *testing.T) {
+	c := fast()
+	c.Budget.MaxConcurrent = 1
+	l := newLab(c)
+	l.net.Down("10.77.0.5")
+	l.net.Down("10.77.0.6")
+	l.net.Update(func(n *testnet.Net) {
+		n.Neigh = []model.Neighbor{{Address: netip.MustParseAddr("10.77.0.5"), MAC: "02:00:00:00:00:05", Interface: "test0", State: "reachable"}}
+		n.OnDial = func(a netip.AddrPort) {
+			if a.Addr() == netip.MustParseAddr("10.77.0.6") {
+				n.Update(func(n *testnet.Net) { n.GateMAC = "02:00:00:00:00:ee" })
+			}
+		}
+	})
+	obs, cov, err := scan(t.Context(), l, l.approve(t, []string{"10.77.0.5", "10.77.0.6"}, 80))
+	if !errors.Is(err, policy.ErrDenied) || cov.State("10.77.0.5", 80) != model.PortNoResponse || len(obs) != 0 {
+		t.Errorf("%v %+v %+v", err, cov.Targets, obs)
+	}
+}

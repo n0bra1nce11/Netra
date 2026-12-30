@@ -259,3 +259,26 @@ func TestNoImplicitExternalResolverOrProxy(t *testing.T) {
 		t.Errorf("dialled %v", d)
 	}
 }
+
+// The connection comes from the approved address, not from one the kernel
+// would choose.
+func TestApprovedSourceAddress(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	c, err := transport.SystemDial(t.Context(), model.RouteContext{Interface: "lo", Source: netip.MustParseAddr("127.0.0.77"), Local: true}, at(l.Addr().String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	s, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if from := s.RemoteAddr().(*net.TCPAddr).IP.String(); from != "127.0.0.77" {
+		t.Errorf("connected from %s", from)
+	}
+}

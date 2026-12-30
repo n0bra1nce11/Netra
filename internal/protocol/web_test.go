@@ -451,3 +451,73 @@ func FuzzReadPage(f *testing.F) {
 		}
 	})
 }
+
+type counter struct {
+	next func() []byte
+	rest []byte
+	n    int
+}
+
+func (c *counter) Read(b []byte) (int, error) {
+	if len(c.rest) == 0 {
+		c.rest = c.next()
+	}
+	k := copy(b, c.rest)
+	c.rest = c.rest[k:]
+	c.n += k
+	return k, nil
+}
+
+// Neither framing nor preliminary responses let a server send without end.
+func TestEndlessResponsesAreCut(t *testing.T) {
+	first := true
+	for name, next := range map[string]func() []byte{
+		"chunk framing": func() []byte {
+			if first {
+				first = false
+				return []byte("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+			}
+			return []byte("1;" + strings.Repeat("x", 1000) + "\r\na\r\n")
+		},
+		"informational": func() []byte { return []byte("HTTP/1.1 100 Continue\r\n\r\n") },
+		"header":        func() []byte { return []byte("HTTP/1.1 200 OK\r\nX: " + strings.Repeat("x", 4000)) },
+	} {
+		c := &counter{next: next}
+		done := make(chan struct{})
+		go func() { readPage(c); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: still reading after %d bytes", name, c.n)
+		}
+		if c.n > maxWire+4096 {
+			t.Errorf("%s: read %d bytes", name, c.n)
+		}
+		if name == "informational" && c.n > 8192 {
+			t.Errorf("read %d bytes of preliminary responses", c.n)
+		}
+	}
+}
+
+func TestCertificateNamesAreBounded(t *testing.T) {
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+	for i := range 500 {
+		tpl.DNSNames = append(tpl.DNSNames, fmt.Sprintf("n%d.test", i))
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := certificate(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}}, "n0.test", time.Now())
+	if len(c.Names) != model.MaxCertNames {
+		t.Errorf("%d names kept", len(c.Names))
+	}
+}

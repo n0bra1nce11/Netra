@@ -337,3 +337,43 @@ func TestRouteChangedBeforeDial(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicGatewayRefused(t *testing.T) {
+	n, p, _ := setup()
+	n.Update(func(n *testnet.Net) {
+		n.Routes[netip.MustParseAddr("10.88.0.5")] = model.RouteContext{Interface: "test0", Source: netip.MustParseAddr("10.77.0.2"), Gateway: netip.MustParseAddr("203.0.113.1")}
+	})
+	s := scope("10.88.0.5")
+	s.AllowRouted = true
+	if _, err := p.Preview(t.Context(), s, profile(80)); err == nil || !strings.Contains(err.Error(), "gateway") {
+		t.Errorf("a private address behind a public gateway: %v", err)
+	}
+}
+
+// Whatever is typed as a target, a plan holds private addresses only, each
+// once, and no more than the limit.
+func FuzzTargets(f *testing.F) {
+	for _, s := range []string{"10.77.0.5", "10.77.0.0/28", "10.77.0.1-10.77.0.9", "10.77.0.1-9", "0.0.0.0/0", "::ffff:10.0.0.1", "010.0.0.1", "10.0.0.1%eth0", "192.168.0.0/15", "-", "/"} {
+		f.Add(s, "10.77.0.3")
+	}
+	f.Fuzz(func(t *testing.T, target, exclude string) {
+		_, p, _ := setup()
+		s := scope(target)
+		s.Exclusions, s.AllowRouted = []string{exclude}, true
+		plan, err := p.Preview(t.Context(), s, profile(80))
+		if err != nil {
+			return
+		}
+		if len(plan.Targets) == 0 || len(plan.Targets) > plan.Budget.MaxAddresses {
+			t.Fatalf("%d targets", len(plan.Targets))
+		}
+		for i, x := range plan.Targets {
+			if a := x.Address; !a.Is4() || !a.IsPrivate() || i > 0 && !plan.Targets[i-1].Address.Less(a) {
+				t.Fatalf("%q gives %v", target, plan.Targets)
+			}
+			if x.Address.String() == exclude {
+				t.Fatalf("%q was excluded", exclude)
+			}
+		}
+	})
+}
