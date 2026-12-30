@@ -46,13 +46,16 @@ web-check: web/node_modules
 e2e: web build
 	scripts/lab.sh npm --prefix web run e2e
 
+bench: web build
+	scripts/bench.sh
+
 # FUZZTIME applies to each target.
 FUZZTIME ?= 60s
 fuzz:
 	scripts/fuzz.sh $(FUZZTIME)
 
 # Later milestones fill these in. Until then they fail rather than pretend.
-bench release smoke licenses:
+release smoke licenses:
 	@echo "target '$@' is not implemented yet" >&2; exit 1
 
 check: fmt-check vet test race lab web-check e2e

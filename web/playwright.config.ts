@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 // Run it with: make e2e. The tests need the program and the network lab.
 export default defineConfig({
   testDir: './e2e',
+  testMatch: process.env['NETRA_MEASURE'] ? 'measure.spec.ts' : 'workstation.spec.ts',
   workers: 1,
   retries: 0,
   forbidOnly: true,
