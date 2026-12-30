@@ -1,0 +1,10 @@
+# The default rules, minus the synthetic token the redaction tests use.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "synthetic JWT in the redaction tests; its signature is the text 'signaturesignature'"
+condition = "AND"
+paths = ['''^internal/.*_test\.go$''']
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0In0\.c2lnbmF0dXJlc2lnbmF0dXJl''']
