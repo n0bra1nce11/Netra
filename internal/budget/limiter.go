@@ -23,8 +23,10 @@ type Limiter struct {
 	slots    chan struct{}
 	interval time.Duration
 
+	token chan struct{} // held while waiting for a turn; guards next
+	next  time.Time
+
 	mu      sync.Mutex
-	next    time.Time
 	targets map[string]*target
 }
 
@@ -33,6 +35,7 @@ func New(b model.Budget) *Limiter {
 	return &Limiter{
 		slots:    make(chan struct{}, max(b.MaxConcurrent, 1)),
 		interval: time.Second / time.Duration(max(b.AttemptsPerSecond, 1)),
+		token:    make(chan struct{}, 1),
 		targets:  map[string]*target{},
 	}
 }
@@ -95,22 +98,17 @@ func take(ctx context.Context, slots chan struct{}) error {
 }
 
 func (l *Limiter) turn(ctx context.Context) error {
-	l.mu.Lock()
-	now := time.Now()
-	at := l.next
-	if at.Before(now) {
-		at = now
+	// Only the holder of the token waits for the clock, and it takes the turn
+	// when the turn is due. Someone who gives up leaves nothing reserved.
+	if err := take(ctx, l.token); err != nil {
+		return err
 	}
-	l.next = at.Add(l.interval)
-	l.mu.Unlock()
-	wait := at.Sub(now)
-	if wait <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(wait)
+	defer func() { <-l.token }()
+	timer := time.NewTimer(time.Until(l.next))
 	defer timer.Stop()
 	select {
 	case <-timer.C:
+		l.next = time.Now().Add(l.interval)
 		return ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()

@@ -22,6 +22,7 @@ import (
 type Checker interface {
 	Check(ctx context.Context, a model.Approval, target netip.AddrPort) error
 	CheckNetwork(ctx context.Context, a model.Approval) error
+	Confirm(ctx context.Context, a model.Approval) error
 }
 
 // DialFunc opens one connection along a route.
@@ -50,9 +51,23 @@ func (g *Guarded) ForRun(b model.Budget) *Guarded {
 // Connections returns how many connection attempts were made.
 func (g *Guarded) Connections() int { return int(g.count.Load()) }
 
-// CheckNetwork reports whether the approval still holds for this network.
-func (g *Guarded) CheckNetwork(ctx context.Context, a model.Approval) error {
-	return g.check.CheckNetwork(ctx, a)
+// Confirm reports whether a run may start under the approval.
+func (g *Guarded) Confirm(ctx context.Context, a model.Approval) error {
+	return g.check.Confirm(ctx, a)
+}
+
+// Check reports whether the approval still holds for the network and for the
+// routes of the given targets.
+func (g *Guarded) Check(ctx context.Context, a model.Approval, targets []netip.AddrPort) error {
+	if err := g.check.CheckNetwork(ctx, a); err != nil {
+		return err
+	}
+	for _, t := range targets {
+		if err := g.check.Check(ctx, a, t); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Dial opens one TCP connection to an approved target. There are no retries.
@@ -101,6 +116,10 @@ func (g *Guarded) Dial(ctx context.Context, a model.Approval, target netip.AddrP
 		release()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		// Silence means nothing if the network changed during the attempt.
+		if err := g.check.Check(ctx, a, target); err != nil {
+			return nil, err
 		}
 		var ne net.Error
 		if errors.As(err, &ne) && ne.Timeout() {

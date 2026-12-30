@@ -388,6 +388,38 @@ func TestInspect(t *testing.T) {
 	}
 }
 
+// A service that has spoken is never sent an HTTP request, whatever it said
+// and wherever it listens.
+func TestNoWebProbeAfterGreeting(t *testing.T) {
+	for name, c := range map[string]struct {
+		text  string
+		delay time.Duration
+	}{
+		"vnc": {"RFB 003.008\n", 0}, "pop3": {"+OK\r\n", 0}, "imap": {"* OK IMAP4rev1\r\n", 0}, "ambiguous": {"220 ready\r\n", 0},
+		"telnet": {"\xff\xfd\x18", 0}, "late": {"SSH-2.0-OpenSSH_9.6\r\n", 350 * time.Millisecond},
+	} {
+		n, p, a := lab(t, 2222)
+		raw(t, n, "10.77.0.5:2222", func(c2 net.Conn) {
+			time.Sleep(c.delay)
+			io.WriteString(c2, c.text)
+			if b, _ := io.ReadAll(c2); len(b) != 0 {
+				t.Errorf("%s: received %q", name, b)
+			}
+		})
+		target := netip.MustParseAddrPort("10.77.0.5:2222")
+		conn, err := p.g.Dial(t.Context(), a, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if obs, err := p.Inspect(t.Context(), a, target, conn); err != nil || len(obs) != 1 {
+			t.Errorf("%s: %+v %v", name, obs, err)
+		}
+		if k := len(n.Dials()); k != 1 {
+			t.Errorf("%s: %d connections", name, k)
+		}
+	}
+}
+
 func TestProbeCancel(t *testing.T) {
 	n, p, a := lab(t, 80)
 	raw(t, n, "10.77.0.5:80", func(c net.Conn) { io.Copy(io.Discard, c) })

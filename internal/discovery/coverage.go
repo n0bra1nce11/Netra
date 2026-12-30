@@ -25,12 +25,16 @@ func newCoverage(a model.Approval) *coverage {
 	return c
 }
 
-func (c *coverage) record(w attempt, s model.PortState, err error) {
+func (c *coverage) record(w attempt, s model.PortState, err error, identified bool) {
 	t, port := &c.Targets[w.target], c.Ports[w.port]
 	switch s {
 	case model.PortOpen:
 		t.Open = append(t.Open, port)
 		c.open++
+		if !identified {
+			t.Unidentified = append(t.Unidentified, port)
+			c.Unidentified++
+		}
 	case model.PortClosed:
 		t.Closed = append(t.Closed, port)
 	case model.PortNoResponse:
@@ -52,6 +56,8 @@ func (c *coverage) host(i int, neighbor bool) model.HostState {
 	switch {
 	case len(t.Open)+len(t.Closed) > 0:
 		t.Host = model.HostReachable
+	case len(t.NoResponse)+len(t.Errors) == 0:
+		t.Host = model.HostUntested
 	case neighbor:
 		t.Host = model.HostPreviously
 	case len(t.NoResponse) > 0:
@@ -65,7 +71,7 @@ func (c *coverage) host(i int, neighbor bool) model.HostState {
 func (c *coverage) finish(reason string) {
 	for i := range c.Targets {
 		t := &c.Targets[i]
-		for _, l := range [][]uint16{t.Open, t.Closed, t.NoResponse, t.Errors} {
+		for _, l := range [][]uint16{t.Open, t.Closed, t.NoResponse, t.Errors, t.Unidentified} {
 			slices.Sort(l)
 		}
 		for _, p := range c.Ports {
@@ -74,8 +80,11 @@ func (c *coverage) finish(reason string) {
 			}
 		}
 	}
-	c.Truncated = c.Attempted < c.Planned
-	if reason != "" && c.Truncated {
+	c.Truncated = c.Attempted < c.Planned || c.Unidentified > 0
+	if c.Unidentified > 0 && reason == "" {
+		reason = "some open ports could not be identified"
+	}
+	if reason != "" && (c.Truncated || c.Reason == "") {
 		c.Reason, _ = sanitize.Text(reason)
 	}
 }

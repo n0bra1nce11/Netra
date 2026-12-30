@@ -112,6 +112,13 @@ func ownerOf(a netip.Addr) (string, bool) {
 	return "", false
 }
 
+// Next hop attributes that package syscall does not define: one of another
+// address family, and an encapsulation such as MPLS.
+const (
+	rtaVia   = 18
+	rtaEncap = 22
+)
+
 // attrs walks route attributes; it reports false for a malformed list.
 func attrs(b []byte, f func(typ uint16, v []byte)) bool {
 	for len(b) >= 4 {
@@ -130,7 +137,7 @@ func parseRoute(b []byte, target netip.Addr, name func(int) (string, error), own
 	if len(b) < syscall.SizeofRtMsg {
 		return r, errors.New("malformed route answer")
 	}
-	typ, oif := b[7], 0
+	typ, oif, special := b[7], 0, false
 	ok := attrs(b[syscall.SizeofRtMsg:], func(t uint16, v []byte) {
 		switch {
 		case t == syscall.RTA_OIF && len(v) == 4:
@@ -139,10 +146,15 @@ func parseRoute(b []byte, target netip.Addr, name func(int) (string, error), own
 			r.Source = netip.AddrFrom4([4]byte(v))
 		case t == syscall.RTA_GATEWAY && len(v) == 4:
 			r.Gateway = netip.AddrFrom4([4]byte(v))
+		case t == rtaVia || t == rtaEncap || t == syscall.RTA_MULTIPATH:
+			special = true
 		}
 	})
 	if !ok || oif == 0 {
 		return r, errors.New("malformed route answer")
+	}
+	if special {
+		return r, fmt.Errorf("the route to %s has a next hop Netra cannot verify", target)
 	}
 	switch typ {
 	case syscall.RTN_UNICAST:

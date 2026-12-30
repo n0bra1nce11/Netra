@@ -172,11 +172,7 @@ func TestCoverageOnCancel(t *testing.T) {
 	for _, x := range cov.Targets {
 		tested += len(x.Open) + len(x.Closed) + len(x.NoResponse) + len(x.Errors)
 		untested += len(x.Untested)
-		want := model.HostUntested
-		if x.Address == "10.77.0.1" { // the gateway has a neighbour entry anyway
-			want = model.HostPreviously
-		}
-		if len(x.Untested) == 2 && x.Host != want {
+		if len(x.Untested) == 2 && x.Host != model.HostUntested {
 			t.Errorf("%s was never tried but is %s", x.Address, x.Host)
 		}
 	}
@@ -278,6 +274,82 @@ func TestNetworkChangeCancelsInFlight(t *testing.T) {
 	_, _, err := scan(t.Context(), l, a)
 	if d := time.Since(start); !errors.Is(err, policy.ErrDenied) || d > 2500*time.Millisecond {
 		t.Errorf("%v after %s", err, d)
+	}
+}
+
+// The change happens during the very last attempt, when nothing follows that
+// would notice.
+func TestChangeDuringLastAttempt(t *testing.T) {
+	for name, change := range map[string]func(*testnet.Net){
+		"network": func(n *testnet.Net) { n.GateMAC = "02:00:00:00:00:ee" },
+		"route": func(n *testnet.Net) {
+			n.Routes[netip.MustParseAddr("10.77.0.5")] = model.RouteContext{Interface: "wg0", Source: netip.MustParseAddr("10.9.0.2")}
+		},
+	} {
+		l := newLab(fast())
+		l.net.Down("10.77.0.5")
+		a := l.approve(t, []string{"10.77.0.5"}, 80)
+		time.AfterFunc(100*time.Millisecond, func() { l.net.Update(change) })
+		_, cov, err := scan(t.Context(), l, a)
+		if !errors.Is(err, policy.ErrDenied) || cov.Complete() || cov.State("10.77.0.5", 80) != model.PortUntested {
+			t.Errorf("%s: %v, complete %v, port %s", name, err, cov.Complete(), cov.State("10.77.0.5", 80))
+		}
+	}
+}
+
+func TestRouteWatchedInFlight(t *testing.T) {
+	c := fast()
+	c.Budget.ConnectTimeout = 5 * time.Second
+	l := newLab(c)
+	l.net.Down("10.77.0.5")
+	a := l.approve(t, []string{"10.77.0.5"}, 80)
+	time.AfterFunc(100*time.Millisecond, func() {
+		l.net.Update(func(n *testnet.Net) {
+			n.Routes[netip.MustParseAddr("10.77.0.5")] = model.RouteContext{Interface: "wg0", Source: netip.MustParseAddr("10.9.0.2")}
+		})
+	})
+	start := time.Now()
+	if _, _, err := scan(t.Context(), l, a); !errors.Is(err, policy.ErrDenied) || time.Since(start) > 2500*time.Millisecond {
+		t.Errorf("%v after %s", err, time.Since(start))
+	}
+}
+
+// The limit is reached while an open port is being identified.
+func TestUnfinishedIdentificationIsPartial(t *testing.T) {
+	c := fast()
+	c.Budget.RunTimeout = time.Second
+	l := newLab(c)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close() // accepts in the backlog, never answers
+	l.net.Serve("10.77.0.5:7777", ln.Addr().String())
+	a := l.approve(t, []string{"10.77.0.5"}, 7777)
+	_, cov, err := scan(t.Context(), l, a)
+	if err != nil || cov.Complete() || !cov.Truncated || cov.Reason == "" || cov.State("10.77.0.5", 7777) != model.PortOpen {
+		t.Errorf("%v %+v", err, cov)
+	}
+}
+
+func TestPermanentNeighborIsNoEvidence(t *testing.T) {
+	l := newLab(fast())
+	l.net.Down("10.77.0.6")
+	l.net.Update(func(n *testnet.Net) {
+		n.Neigh = []model.Neighbor{{Address: netip.MustParseAddr("10.77.0.6"), MAC: "02:00:00:00:00:06", Interface: "test0", State: "permanent", Stale: true}}
+	})
+	_, cov, err := scan(t.Context(), l, l.approve(t, []string{"10.77.0.6"}, 80))
+	if x, _ := cov.Target("10.77.0.6"); err != nil || x.Host != model.HostUnresponsive {
+		t.Errorf("%v %+v", err, x)
+	}
+}
+
+func TestUnconfirmedNetworkDoesNotStart(t *testing.T) {
+	l := newLab(fast())
+	a := l.approve(t, []string{"10.77.0.5"}, 80)
+	l.net.Update(func(n *testnet.Net) { n.GateMAC = "" })
+	if _, _, err := scan(t.Context(), l, a); !errors.Is(err, policy.ErrUnconfirmed) || len(n(l)) != 0 {
+		t.Errorf("%v, %d connections", err, len(n(l)))
 	}
 }
 

@@ -14,25 +14,29 @@ type TargetCoverage struct {
 	NoResponse []uint16  `json:"no_response,omitempty"`
 	Errors     []uint16  `json:"errors,omitempty"`
 	Untested   []uint16  `json:"untested,omitempty"`
+	// Unidentified lists open ports whose service was still being looked at
+	// when the run ended.
+	Unidentified []uint16 `json:"unidentified,omitempty"`
 }
 
 // Coverage says what a run tested, so that silence is never read as absence.
 type Coverage struct {
-	NetworkID   string           `json:"network_id"`
-	Interface   string           `json:"interface"`
-	Vantage     string           `json:"vantage"`
-	ScopeDigest string           `json:"scope_digest"`
-	Methods     []Method         `json:"methods"`
-	Ports       []uint16         `json:"ports"`
-	Planned     int              `json:"planned"`
-	Attempted   int              `json:"attempted"`
-	Connections int              `json:"connections"`
-	Truncated   bool             `json:"truncated"`
-	Reason      string           `json:"reason,omitempty"`
-	Targets     []TargetCoverage `json:"targets"`
+	NetworkID    string           `json:"network_id"`
+	Interface    string           `json:"interface"`
+	Vantage      string           `json:"vantage"`
+	ScopeDigest  string           `json:"scope_digest"`
+	Methods      []Method         `json:"methods"`
+	Ports        []uint16         `json:"ports"`
+	Planned      int              `json:"planned"`
+	Attempted    int              `json:"attempted"`
+	Connections  int              `json:"connections"`
+	Unidentified int              `json:"unidentified"`
+	Truncated    bool             `json:"truncated"`
+	Reason       string           `json:"reason,omitempty"`
+	Targets      []TargetCoverage `json:"targets"`
 }
 
-// Complete reports whether every planned attempt was made.
+// Complete reports whether every planned attempt was made and finished.
 func (c Coverage) Complete() bool { return !c.Truncated && c.Attempted == c.Planned }
 
 // Target returns the coverage of one address.

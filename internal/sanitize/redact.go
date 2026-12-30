@@ -34,7 +34,7 @@ var secrets = []*regexp.Regexp{
 	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*)?`),
 	regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{12,}\b`),
 	regexp.MustCompile(`\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-|sk_live_|rk_live_|AIza)[A-Za-z0-9_-]{8,}`),
-	regexp.MustCompile(`(?i)[\w.-]*(?:passw(?:or)?d|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|session(?:[_-]?id)?|sid|csrf|xsrf|credential|auth)[\w.-]*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;&]+)`),
+	regexp.MustCompile(`(?i)[\w.-]*(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|session(?:[_-]?id)?|sid|csrf|xsrf|credential|auth)[\w.-]*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s;&]+)`),
 	regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/@]*@`),
 	regexp.MustCompile(`[?#][^\s]*=[^\s]*`),
 	regexp.MustCompile(`\b[A-Fa-f0-9]{32,}\b`),
@@ -71,12 +71,13 @@ func truncate(s string, n int) string {
 
 // Text removes recognised secrets from free text and bounds it.
 func Text(s string) (string, bool) {
-	// Bounding the input first bounds the matching; the cut is far beyond
-	// what is kept, so a secret cannot be split into the kept part.
-	if len(s) > 64*MaxField {
-		s = s[:64*MaxField]
-	}
+	// Bounding the input bounds the matching. The cut comes after invisible
+	// text is gone and lies far beyond what is kept, so a secret cannot be
+	// split into the kept part.
 	s = plain(s)
+	if len(s) > 64*MaxField {
+		s = strings.ToValidUTF8(s[:64*MaxField], "")
+	}
 	redacted := false
 	for _, re := range secrets {
 		if re.MatchString(s) {
@@ -108,6 +109,13 @@ func RedactMetadata(key, value string) (string, bool) {
 	return Text(value)
 }
 
+func cutAny(s, chars string) (before, after string, found bool) {
+	if i := strings.IndexAny(s, chars); i >= 0 {
+		return s[:i], s[i+1:], true
+	}
+	return s, "", false
+}
+
 // location keeps scheme, host and path of a redirect.
 func location(v string) (string, bool) {
 	if len(v) > 8192 {
@@ -118,6 +126,11 @@ func location(v string) (string, bool) {
 		return "", true
 	}
 	cut := u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery
+	// An escaped query is still a query, and path parameters can carry a
+	// session.
+	if p, _, ok := cutAny(u.Path, "?#;"); ok {
+		u.Path, u.RawPath, cut = p, "", true
+	}
 	s, more := Text((&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String())
 	return s, cut || more
 }

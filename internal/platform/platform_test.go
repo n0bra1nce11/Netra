@@ -36,6 +36,11 @@ func TestInterfacesFixture(t *testing.T) {
 	write(t, sys, "vx0/uevent", "DEVTYPE=vxlan\n")
 	write(t, sys, "br0/type", "1\n")
 	write(t, sys, "br0/bridge/x", "")
+	write(t, sys, "eth0/device/x", "")
+	write(t, sys, "wlan0/device/x", "")
+	for _, n := range []string{"corp0", "vboxnet0", "veth1"} {
+		write(t, sys, n+"/type", "1\n")
+	}
 	up := net.FlagUp | net.FlagRunning
 	addr := func(s string) []net.Addr {
 		ip, n, _ := net.ParseCIDR(s)
@@ -48,23 +53,30 @@ func TestInterfacesFixture(t *testing.T) {
 		addrs []net.Addr
 		kind  model.InterfaceKind
 		scan  bool
+		link  string
 	}{
-		{"eth0", up, addr("10.1.2.3/24"), model.KindEthernet, true},
-		{"eth0", up, addr("8.8.4.4/24"), model.KindEthernet, false},
-		{"eth0", up, addr("fe80::1/64"), model.KindEthernet, false},
-		{"eth0", 0, addr("10.1.2.3/24"), model.KindEthernet, false},
-		{"eth0", net.FlagUp, addr("10.1.2.3/24"), model.KindEthernet, false},
-		{"wlan0", up, addr("192.168.1.3/24"), model.KindWiFi, true},
-		{"br0", up, addr("172.17.0.1/16"), model.KindVirtual, true},
-		{"wg0", up, addr("10.9.0.2/24"), model.KindTunnel, false},
-		{"tap0", up, addr("10.9.0.2/24"), model.KindTunnel, false},
-		{"ppp0", up, addr("10.9.0.2/24"), model.KindTunnel, false},
-		{"tailscale0", up, addr("10.9.0.2/24"), model.KindTunnel, false},
-		{"vx0", up, addr("10.9.0.2/24"), model.KindTunnel, false},
-		{"lo", up | net.FlagLoopback, addr("127.0.0.1/8"), model.KindLoopback, false},
-		{"gone0", up, addr("10.1.2.3/24"), model.KindUnknown, false},
+		{"eth0", up, addr("10.1.2.3/24"), model.KindEthernet, true, ""},
+		{"eth0", up, addr("8.8.4.4/24"), model.KindEthernet, false, ""},
+		{"eth0", up, addr("fe80::1/64"), model.KindEthernet, false, ""},
+		{"eth0", 0, addr("10.1.2.3/24"), model.KindEthernet, false, ""},
+		{"eth0", net.FlagUp, addr("10.1.2.3/24"), model.KindEthernet, false, ""},
+		{"wlan0", up, addr("192.168.1.3/24"), model.KindWiFi, true, ""},
+		{"br0", up, addr("172.17.0.1/16"), model.KindVirtual, true, "bridge"},
+		{"wg0", up, addr("10.9.0.2/24"), model.KindTunnel, false, ""},
+		{"tap0", up, addr("10.9.0.2/24"), model.KindTunnel, false, "tun"},
+		{"ppp0", up, addr("10.9.0.2/24"), model.KindTunnel, false, ""},
+		{"tailscale0", up, addr("10.9.0.2/24"), model.KindTunnel, false, ""},
+		{"vx0", up, addr("10.9.0.2/24"), model.KindTunnel, false, "vxlan"},
+		{"lo", up | net.FlagLoopback, addr("127.0.0.1/8"), model.KindLoopback, false, ""},
+		{"gone0", up, addr("10.1.2.3/24"), model.KindUnknown, false, ""},
+		{"corp0", up, addr("10.9.0.2/24"), model.KindTunnel, false, "gretap"},
+		{"corp0", up, addr("10.9.0.2/24"), model.KindTunnel, false, "l2tpeth"},
+		{"corp0", up, addr("10.9.0.2/24"), model.KindTunnel, false, "some-future-kind"},
+		{"corp0", up, addr("10.9.0.2/24"), model.KindUnknown, false, ""},
+		{"vboxnet0", up, addr("10.9.0.2/24"), model.KindVirtual, true, ""},
+		{"veth1", up, addr("10.9.0.2/24"), model.KindVirtual, true, "veth"},
 	} {
-		got := describe(sys, net.Interface{Index: 2, Name: c.name, Flags: c.flags}, c.addrs)
+		got := describe(sys, net.Interface{Index: 2, Name: c.name, Flags: c.flags}, c.addrs, c.link)
 		if got.Kind != c.kind || got.Scannable != c.scan || (got.Reason == "") != c.scan {
 			t.Errorf("%s %v: kind %s scannable %v reason %q", c.name, c.addrs, got.Kind, got.Scannable, got.Reason)
 		}
@@ -100,6 +112,12 @@ func TestRouteContext(t *testing.T) {
 	r, err = parseRoute(b, netip.MustParseAddr("10.0.0.2"), name, owner)
 	if err != nil || !r.Local || r.Interface != "eth0" {
 		t.Errorf("own address: %+v %v", r, err)
+	}
+	for what, typ := range map[string]uint16{"next hop of another family": 18, "encapsulation": 22} {
+		b := append(append(hdr(1), attr(4, idx(2))...), attr(typ, []byte{10, 0, 0, 0})...)
+		if r, err := parseRoute(b, netip.MustParseAddr("10.5.0.9"), name, owner); err == nil {
+			t.Errorf("%s: accepted as %+v", what, r)
+		}
 	}
 	for what, typ := range map[string]byte{"broadcast": 3, "multicast": 5, "blackhole": 6, "unreachable": 7, "prohibit": 8} {
 		if _, err := parseRoute(append(hdr(typ), attr(4, idx(2))...), netip.MustParseAddr("10.0.0.255"), name, owner); err == nil {

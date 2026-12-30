@@ -63,27 +63,31 @@ func Vantage(a model.Approval) string {
 }
 
 // Inspect identifies the service behind an open connection and closes it. The
-// first observation is always the service itself.
+// first observation is always the service itself. An error next to
+// observations means that identification could not be finished.
 func (p *Prober) Inspect(ctx context.Context, a model.Approval, target netip.AddrPort, c net.Conn) ([]model.Observation, error) {
 	svc := NewObservation(a, model.KindService, target.Addr(), target.Port(), model.MethodTCPConnect, model.ConfidenceObserved)
+	// Listening comes first even if greetings are not to be reported: a
+	// service that has spoken must not be sent an HTTP request. Only a usual
+	// web port gets less than the whole probe time to speak up.
+	wait := a.Plan.Budget.ProbeTimeout
+	if n := conventional[target.Port()]; n == "http" || n == "https" {
+		wait = min(wait, time.Second)
+	}
+	greeting := ReadGreeting(ctx, c, wait)
+	c.Close()
 	hint := unknown("no evidence")
 	if a.Plan.Allows(model.MethodGreeting) {
-		// A server that waits for the client never speaks; do not spend the
-		// whole probe time on it unless its port suggests a greeting.
-		wait := min(a.Plan.Budget.ProbeTimeout, time.Second)
-		if noWebProbe[target.Port()] {
-			wait = a.Plan.Budget.ProbeTimeout
-		}
-		hint, _ = ClassifyGreeting(ReadGreeting(ctx, c, wait))
+		hint, _ = ClassifyGreeting(greeting)
 	}
-	c.Close()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	var web []model.Observation
+	var incomplete error
 	if hint.Name != "" {
 		svc.Evidence.Method = model.MethodGreeting
-	} else if !noWebProbe[target.Port()] && (a.Plan.Allows(model.MethodHTTP) || a.Plan.Allows(model.MethodTLS)) {
+	} else if len(greeting) == 0 && !noWebProbe[target.Port()] && (a.Plan.Allows(model.MethodHTTP) || a.Plan.Allows(model.MethodTLS)) {
 		names := []string{""}
 		for _, h := range a.Plan.Hostnames {
 			if h.Address == target.Addr() {
@@ -94,6 +98,10 @@ func (p *Prober) Inspect(ctx context.Context, a model.Approval, target netip.Add
 			obs, err := p.WebProbe(ctx, a, target, name)
 			if errors.Is(err, policy.ErrDenied) || ctx.Err() != nil {
 				return nil, err
+			}
+			if err != nil {
+				incomplete = err
+				break
 			}
 			if len(obs) == 0 {
 				break // not a web server for the address, so not for a name either
@@ -115,7 +123,7 @@ func (p *Prober) Inspect(ctx context.Context, a model.Approval, target netip.Add
 		hint = InferFromPort(target.Port())
 	}
 	svc.Service = &hint
-	return append([]model.Observation{sanitize.Observation(svc)}, web...), nil
+	return append([]model.Observation{sanitize.Observation(svc)}, web...), incomplete
 }
 
 func tlsLikely(port uint16) bool { return port%1000 == 443 }
@@ -139,6 +147,7 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 		order = []attempt{p.secure, p.plain}
 	}
 	var fallback *model.Observation
+	var local error
 	for _, try := range order {
 		o, err := try(ctx, a, target, hostname)
 		if errors.Is(err, policy.ErrDenied) {
@@ -146,6 +155,9 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		if transport.Classify(err) == model.PortError && errors.Is(err, errConnect) {
+			local = err // this computer failed, not the target
 		}
 		if err != nil || o == nil {
 			continue
@@ -163,14 +175,16 @@ func (p *Prober) WebProbe(ctx context.Context, a model.Approval, target netip.Ad
 	if fallback != nil {
 		return []model.Observation{*fallback}, nil
 	}
-	return nil, nil
+	return nil, local
 }
+
+var errConnect = errors.New("cannot connect")
 
 // open dials and bounds everything that follows by the probe timeout.
 func (p *Prober) open(ctx context.Context, a model.Approval, target netip.AddrPort) (net.Conn, func(), error) {
 	c, err := p.g.Dial(ctx, a, target)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", errConnect, err)
 	}
 	c.SetDeadline(time.Now().Add(a.Plan.Budget.ProbeTimeout))
 	stop := context.AfterFunc(ctx, func() { c.Close() })

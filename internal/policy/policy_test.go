@@ -311,6 +311,14 @@ func TestNetworkIdentityChanged(t *testing.T) {
 	if err := p.Check(ctx, a, at("10.77.0.5:80")); err != nil {
 		t.Errorf("aged gateway entry: %v", err)
 	}
+	// It is not a confirmation either, so no run may start on it.
+	if err := p.Confirm(ctx, a); !errors.Is(err, policy.ErrUnconfirmed) || !errors.Is(err, policy.ErrDenied) {
+		t.Errorf("unconfirmed network: %v", err)
+	}
+	n.Update(func(n *testnet.Net) { n.GateMAC = "02:00:00:00:00:01" })
+	if err := p.Confirm(ctx, a); err != nil {
+		t.Errorf("confirmed network: %v", err)
+	}
 }
 
 func TestRouteChangedBeforeDial(t *testing.T) {

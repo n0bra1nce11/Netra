@@ -24,6 +24,10 @@ import (
 // ends the run: it means the approval no longer describes reality.
 var ErrDenied = errors.New("not permitted by the approved scope")
 
+// ErrUnconfirmed is a denial that may pass: nothing contradicts the approval,
+// but the network cannot be confirmed at the moment. It wraps ErrDenied.
+var ErrUnconfirmed = fmt.Errorf("%w: the gateway's hardware address is not known at the moment, so the network cannot be confirmed; use the network briefly and try again", ErrDenied)
+
 func denied(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrDenied, fmt.Sprintf(format, a...))
 }
@@ -107,6 +111,16 @@ func (p *Policy) checkApproval(a model.Approval) error {
 // CheckNetwork verifies the approval and that this is still the network it
 // was given for.
 func (p *Policy) CheckNetwork(ctx context.Context, a model.Approval) error {
+	return p.checkNetwork(ctx, a, false)
+}
+
+// Confirm is CheckNetwork for the start of a run: a gateway that was
+// identified at approval must be identified again.
+func (p *Policy) Confirm(ctx context.Context, a model.Approval) error {
+	return p.checkNetwork(ctx, a, true)
+}
+
+func (p *Policy) checkNetwork(ctx context.Context, a model.Approval, confirm bool) error {
 	if err := p.checkApproval(a); err != nil {
 		return err
 	}
@@ -115,8 +129,10 @@ func (p *Policy) CheckNetwork(ctx context.Context, a model.Approval) error {
 		return denied("the approved interface is not usable: %v", err)
 	}
 	was := a.Plan.Network
-	// A neighbour entry ages out while the network stays the same, so only
-	// two known and different gateway addresses are a contradiction.
+	unconfirmed := cur.GatewayMAC == "" && was.GatewayMAC != ""
+	// A neighbour entry can be evicted in the middle of a run while the
+	// network stays the same, so there only two known and different gateway
+	// addresses are a contradiction.
 	if cur.GatewayMAC == "" || was.GatewayMAC == "" {
 		cur.GatewayMAC, was.GatewayMAC = "", ""
 	}
@@ -125,6 +141,9 @@ func (p *Policy) CheckNetwork(ctx context.Context, a model.Approval) error {
 	}
 	if !allLocal(a.Plan) && !slices.Contains(src, a.Plan.Source) {
 		return denied("this computer's address changed since the approval")
+	}
+	if confirm && unconfirmed {
+		return ErrUnconfirmed
 	}
 	return nil
 }

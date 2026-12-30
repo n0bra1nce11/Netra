@@ -41,6 +41,18 @@ func TestCheckDetectsViolations(t *testing.T) {
 		"api skips app to scan":    {"internal/api/x.go", `package x; import _ "github.com/n0bra1nce11/Netra/internal/discovery"`, 1},
 		"unsafe outside platform":  {"internal/app/x.go", `package x; import _ "unsafe"`, 1},
 		"plugin and cgo":           {"internal/app/x.go", `package x; import "C"`, 1},
+		"unguarded dialer in app":  {"internal/app/x.go", `package x; import "github.com/n0bra1nce11/Netra/internal/transport"; var _ = transport.SystemDial`, 1},
+		"unguarded dialer in wire": {"internal/wire/x.go", `package x; import "github.com/n0bra1nce11/Netra/internal/transport"; var _ = transport.SystemDial`, 0},
+		"test network shipped":     {"internal/app/x.go", `package x; import _ "github.com/n0bra1nce11/Netra/internal/testnet"`, 1},
+		"reverse proxy":            {"internal/api/x.go", `package x; import _ "net/http/httputil"`, 1},
+		"smtp":                     {"internal/app/x.go", `package x; import _ "net/smtp"`, 1},
+		"rpc":                      {"internal/app/x.go", `package x; import _ "net/rpc"`, 1},
+		"syslog":                   {"internal/app/x.go", `package x; import _ "log/syslog"`, 1},
+		"raw syscall":              {"internal/app/x.go", `package x; import "syscall"; var _ = syscall.RawSyscall`, 1},
+		"packet listener":          {"internal/app/x.go", `package x; import "net"; var _ net.ListenConfig`, 1},
+		"file connection":          {"internal/app/x.go", `package x; import "net"; var _ = net.FileConn`, 1},
+		"package under testdata":   {"internal/app/testdata/x.go", `package x; import "net"; var _ = net.Dial`, 2},
+		"unlisted package":         {"internal/surprise/x.go", `package x`, 1},
 		"raw sockets by syscall":   {"internal/app/x.go", `package x; import "syscall"; var _ = syscall.Socket`, 1},
 	}
 	for name, c := range cases {

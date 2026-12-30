@@ -35,7 +35,7 @@ func ShippedFiles(root string) ([]File, error) {
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			if rel != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" ||
-				d.Name() == "testdata" || rel == "internal/archtest" || rel == "internal/testnet") {
+				rel == "internal/archtest" || rel == "internal/testnet") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -59,6 +59,10 @@ var importsOnlyFrom = map[string][]string{
 	"unsafe":  {"internal/platform"},
 	"C":       {},
 	"plugin":  {},
+	// Standard packages that can open connections by themselves.
+	"net/http/httputil": {}, "net/smtp": {}, "net/rpc": {}, "net/rpc/jsonrpc": {}, "net/textproto": {}, "log/syslog": {}, "net/http/cgi": {},
+	"net/http/fcgi": {}, "net/http/httptest": {}, "expvar": {}, "net/http/pprof": {},
+	module + "internal/testnet": {},
 }
 
 // symbolsOnlyFrom lists the ways to open a connection, and who may use them.
@@ -70,7 +74,7 @@ var symbolsOnlyFrom = map[string]map[string][]string{
 		"Resolver": {}, "DefaultResolver": {}, "LookupHost": {}, "LookupIP": {}, "LookupAddr": {},
 		"LookupCNAME": {}, "LookupMX": {}, "LookupNS": {}, "LookupSRV": {}, "LookupTXT": {},
 		"ResolveTCPAddr": {}, "ResolveIPAddr": {}, "ResolveUDPAddr": {},
-		"ListenPacket": {}, "ListenUDP": {}, "ListenIP": {}, "ListenMulticastUDP": {},
+		"ListenConfig": {}, "FileConn": {}, "FilePacketConn": {}, "FileListener": {}, "ListenPacket": {}, "ListenUDP": {}, "ListenIP": {}, "ListenMulticastUDP": {},
 	},
 	"net/http": {
 		"Get": {}, "Head": {}, "Post": {}, "PostForm": {}, "Client": {}, "DefaultClient": {},
@@ -79,13 +83,15 @@ var symbolsOnlyFrom = map[string]map[string][]string{
 	"crypto/tls": {"Dial": {}, "DialWithDialer": {}, "Dialer": {}},
 	"os":         {"StartProcess": {}},
 	"syscall": {
+		"Syscall": {}, "Syscall6": {}, "RawSyscall": {}, "RawSyscall6": {}, "AllThreadsSyscall": {},
 		"Socket": {"internal/platform"}, "Connect": {}, "Exec": {}, "ForkExec": {}, "StartProcess": {},
 	},
-	"golang.org/x/sys/unix": {"Socket": {"internal/platform"}, "Connect": {}, "Exec": {}},
+	module + "internal/transport": {"SystemDial": {"internal/wire"}},
+	"golang.org/x/sys/unix":       {"Socket": {"internal/platform"}, "Connect": {}, "Exec": {}},
 }
 
 // internalDeps lists what the lower layers may import from this module. A
-// package that is not listed is limited only by the deny rules below.
+// package that is not listed here or in unlimited is a violation in itself.
 var internalDeps = map[string][]string{
 	"internal/version":   {},
 	"internal/model":     {},
@@ -108,6 +114,9 @@ var internalDeps = map[string][]string{
 	"internal/jobs":      {"internal/model"},
 }
 
+// unlimited packages sit above the layers; the deny rules still apply.
+var unlimited = []string{"cmd/netra", "internal/app", "internal/api", "internal/cli", "internal/control", "internal/schedule", "internal/wire", "internal/lab"}
+
 // scanning packages are reached through internal/app only.
 var scanning = []string{"internal/discovery", "internal/transport", "internal/protocol", "internal/adapter", "internal/budget"}
 
@@ -118,6 +127,9 @@ func Check(files []File) []string {
 		out = append(out, f.Path+": "+fmt.Sprintf(format, a...))
 	}
 	for _, f := range files {
+		if _, listed := internalDeps[f.Pkg]; !listed && !slices.Contains(unlimited, f.Pkg) {
+			bad(f, "package %s has no entry in the architecture rules", f.Pkg)
+		}
 		names := map[string]string{} // local name -> guarded import path
 		for _, im := range f.AST.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)

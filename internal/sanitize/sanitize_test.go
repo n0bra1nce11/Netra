@@ -17,6 +17,8 @@ func TestSensitiveMetadata(t *testing.T) {
 		{"location", "https://app.example.test/login?token=" + secret + "#" + secret, "https://app.example.test/login"},
 		{"location", "https://user:" + secret + "@app.example.test/x", "https://app.example.test/x"},
 		{"location", "/login?next=" + secret, "/login"},
+		{"location", "/cb%3Fcode=" + secret, "/cb"},
+		{"location", "/cb;jsessionid=" + secret, "/cb"},
 		{"location", "javascript:alert(1)", ""},
 		{"www-authenticate", `Basic realm="` + secret + `"`, "Basic"},
 		{"www-authenticate", "Bearer " + secret, "Bearer"},
@@ -31,7 +33,8 @@ func TestSensitiveMetadata(t *testing.T) {
 		"Bearer " + secret, "token=" + secret, "password: " + secret, "api_key=" + secret, "Authorization: Basic " + secret,
 		"see https://h.test/?q=" + secret, "https://u:" + secret + "@h.test/", jwt, "AKIAIOSFODNN7EXAMPLE",
 		"ghp_abcdefghijklmnopqrstuvwxyz0123456789", "sessionid=" + secret, "PASSWORD = \"" + secret + "\"",
-		"-----BEGIN PRIVATE KEY----- " + secret, "to\u200bken=" + secret, "pass\x00word=" + secret,
+		"-----BEGIN PRIVATE KEY----- " + secret, "DB_PASS=" + secret, "pass: " + secret, "api key: " + secret, "password=ab," + secret, strings.Repeat(" ", 70000) + "token=" + secret,
+		"to\u200bken=" + secret, "pass\x00word=" + secret,
 	} {
 		got, redacted := RedactMetadata("title", in)
 		if !redacted || strings.Contains(got, secret) || strings.Contains(got, jwt) || strings.Contains(got, "AKIAIOSF") || strings.Contains(got, "ghp_abc") {

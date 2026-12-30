@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -184,6 +185,46 @@ func TestCloseReleasesOnce(t *testing.T) {
 		}
 		conn.Close()
 		conn.Close()
+	}
+}
+
+// A refused attempt must give its slots back, or a host's fifth closed port
+// would wait for ever.
+func TestFailedDialReleases(t *testing.T) {
+	c := config.Default()
+	c.Budget.AttemptsPerSecond, c.Budget.MaxConcurrent = 50, 2
+	_, g, a := setup(t, c)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	for i := range 12 {
+		if _, err := g.Dial(ctx, a, at("10.77.0.5:80")); transport.Classify(err) != model.PortClosed {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+	}
+}
+
+func TestRunLimitsApply(t *testing.T) {
+	_, g, a := setup(t, config.Default())
+	b := a.Plan.Budget
+	b.AttemptsPerSecond = 5
+	run := g.ForRun(b)
+	start := time.Now()
+	for range 6 {
+		run.Dial(t.Context(), a, at("10.77.0.5:80"))
+	}
+	if d := time.Since(start); d < 950*time.Millisecond {
+		t.Errorf("6 attempts at 5 per second took %s", d)
+	}
+}
+
+func TestClassifyErrors(t *testing.T) {
+	for err, want := range map[error]model.PortState{
+		syscall.EHOSTUNREACH: model.PortNoResponse, syscall.ENETUNREACH: model.PortNoResponse, syscall.EMFILE: model.PortError,
+		syscall.EPERM: model.PortError, syscall.ECONNRESET: model.PortClosed, nil: model.PortOpen,
+	} {
+		if got := transport.Classify(err); got != want {
+			t.Errorf("%v: %s, want %s", err, got, want)
+		}
 	}
 }
 

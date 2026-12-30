@@ -5,7 +5,9 @@ package discovery
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,7 +44,7 @@ type attempt struct{ target, port int }
 func (e *Engine) Scan(ctx context.Context, a model.Approval, emit func(model.Observation) error, progress func(attempted, open int)) (model.Coverage, error) {
 	plan := a.Plan
 	cov := newCoverage(a)
-	if err := e.g.CheckNetwork(ctx, a); err != nil {
+	if err := e.g.Confirm(ctx, a); err != nil {
 		cov.finish("not started: " + err.Error())
 		return cov.Coverage, err
 	}
@@ -54,24 +56,30 @@ func (e *Engine) Scan(ctx context.Context, a model.Approval, emit func(model.Obs
 	limited, cancelLimit := context.WithTimeoutCause(ctx, plan.Budget.RunTimeout, errDeadline)
 	defer cancelLimit()
 
-	var mu sync.Mutex // guards cov and orders emit and progress
+	var mu sync.Mutex // guards cov and inFlight, and orders emit and progress
+	inFlight := map[netip.AddrPort]bool{}
 	var wg sync.WaitGroup
 	work := make(chan attempt)
 	for range min(plan.Budget.MaxConcurrent, cov.Planned) {
 		wg.Go(func() {
 			for w := range work {
 				target := netip.AddrPortFrom(plan.Targets[w.target].Address, plan.Ports[w.port])
+				mu.Lock()
+				inFlight[target] = true
+				mu.Unlock()
 				c, err := run.Dial(limited, a, target)
 				state := transport.Classify(err)
 				if errors.Is(err, policy.ErrDenied) {
 					stop(err)
 				}
 				var obs []model.Observation
+				identified := true
 				if err == nil {
 					obs, err = prober.Inspect(limited, a, target, c)
 					if errors.Is(err, policy.ErrDenied) {
 						stop(err)
 					}
+					identified = err == nil
 					if len(obs) == 0 { // stopped while identifying; the port did answer
 						obs = []model.Observation{protocol.NewObservation(a, model.KindService, target.Addr(), target.Port(), model.MethodTCPConnect, model.ConfidenceObserved)}
 						hint := protocol.InferFromPort(target.Port())
@@ -79,7 +87,8 @@ func (e *Engine) Scan(ctx context.Context, a model.Approval, emit func(model.Obs
 					}
 				}
 				mu.Lock()
-				cov.record(w, state, err)
+				delete(inFlight, target)
+				cov.record(w, state, err, identified)
 				for _, o := range obs {
 					if err := emit(o); err != nil {
 						stop(err)
@@ -103,7 +112,10 @@ func (e *Engine) Scan(ctx context.Context, a model.Approval, emit func(model.Obs
 			case <-limited.Done():
 				return
 			case <-t.C:
-				if err := e.g.CheckNetwork(limited, a); err != nil && limited.Err() == nil {
+				mu.Lock()
+				open := slices.Collect(maps.Keys(inFlight))
+				mu.Unlock()
+				if err := e.g.Check(limited, a, open); err != nil && limited.Err() == nil {
 					stop(err)
 				}
 			}
@@ -125,6 +137,12 @@ feed:
 	wg.Wait()
 
 	cause := context.Cause(limited) // nil if everything was attempted in time
+	if cause == nil {
+		// A change during the last attempts has nothing after it to notice.
+		if err := e.g.Check(ctx, a, nil); err != nil {
+			cause = err
+		}
+	}
 	cancelLimit()
 	<-watched
 	cov.Connections = run.Connections()
@@ -154,22 +172,24 @@ feed:
 // there is evidence of. The neighbour table is read, never filled on purpose;
 // after a denial it may describe another network and is left alone.
 func (e *Engine) hosts(ctx context.Context, a model.Approval, cov *coverage, denied bool) []model.Observation {
-	macs := map[netip.Addr]string{}
+	macs := map[netip.Addr]model.Neighbor{}
 	if !denied {
 		ns, err := e.net.Neighbors(context.WithoutCancel(ctx), a.Plan.Network.Interface)
 		if err == nil {
 			for _, n := range ns {
-				macs[n.Address] = n.MAC
+				macs[n.Address] = n
 			}
 		}
 	}
 	var out []model.Observation
 	for i, t := range a.Plan.Targets {
-		mac := ""
+		var n model.Neighbor
 		if !t.Gateway.IsValid() {
-			mac = macs[t.Address]
+			n = macs[t.Address]
 		}
-		state := cov.host(i, mac != "")
+		mac := n.MAC
+		// An entry someone configured says nothing about presence.
+		state := cov.host(i, mac != "" && n.State != "permanent")
 		if t.Local {
 			mac = a.Plan.Network.InterfaceMAC // known without any neighbour entry
 		}

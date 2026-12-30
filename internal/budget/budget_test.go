@@ -73,6 +73,26 @@ func TestGlobal20AttemptsPerSecond(t *testing.T) {
 	})
 }
 
+func TestCancelledWaitersGiveUpTheirTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := New(model.Budget{MaxConcurrent: 64, AttemptsPerSecond: 1})
+		r, _ := l.Acquire(t.Context(), "x")
+		r()
+		ctx, cancel := context.WithCancel(t.Context())
+		var wg sync.WaitGroup
+		for i := range 30 {
+			wg.Go(func() { l.Acquire(ctx, string(rune('a'+i))) })
+		}
+		synctest.Wait()
+		cancel()
+		wg.Wait()
+		start := time.Now()
+		if _, err := l.Acquire(t.Context(), "y"); err != nil || time.Since(start) > time.Second {
+			t.Errorf("waited %s behind cancelled work: %v", time.Since(start), err)
+		}
+	})
+}
+
 func TestPerTargetLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := New(limits())
