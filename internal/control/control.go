@@ -16,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/n0bra1nce11/Netra/internal/policy"
 )
 
 const (
@@ -31,9 +33,15 @@ var (
 )
 
 // RemoteError is a failure the running process reported.
-type RemoteError struct{ msg string }
+type RemoteError struct {
+	msg    string
+	denied bool
+}
 
 func (e *RemoteError) Error() string { return e.msg }
+
+// Is lets a refusal be recognised on this side of the socket too.
+func (e *RemoteError) Is(target error) bool { return e.denied && target == policy.ErrDenied }
 
 // Handler carries out one command.
 type Handler func(ctx context.Context, cmd, arg string) (any, error)
@@ -46,6 +54,7 @@ type request struct {
 type reply struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  string          `json:"error,omitempty"`
+	Denied bool            `json:"denied,omitempty"`
 }
 
 // Server answers commands.
@@ -139,7 +148,7 @@ func serve(ctx context.Context, c *net.UnixConn, h Handler) {
 	if err != nil || json.Unmarshal(line, &q) != nil {
 		r.Error = "malformed request"
 	} else if v, err := h(ctx, q.Cmd, q.Arg); err != nil {
-		r.Error = err.Error()
+		r.Error, r.Denied = err.Error(), errors.Is(err, policy.ErrDenied)
 	} else if r.Result, err = json.Marshal(v); err != nil {
 		r = reply{Error: "internal error"}
 	}
@@ -175,7 +184,7 @@ func Call(ctx context.Context, dir, cmd, arg string, out any) error {
 		return fmt.Errorf("no answer from the running process: %w", err)
 	}
 	if r.Error != "" {
-		return &RemoteError{r.Error}
+		return &RemoteError{r.Error, r.Denied}
 	}
 	if out == nil {
 		return nil

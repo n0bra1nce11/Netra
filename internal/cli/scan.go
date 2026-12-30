@@ -61,19 +61,24 @@ func runScan(c *cobra.Command, ctx context.Context, a *app.App, approval string,
 	if !ok {
 		return a.RunScan(ctx, approval, "", progress)
 	}
+	ask := func(cmd string, out any) error {
+		ok, err := remote(c, cmd, j.ID, out)
+		if err == nil && !ok {
+			err = errors.New("Netra was stopped during the scan; what it found is in: netra run list")
+		}
+		return err
+	}
 	t := time.NewTicker(500 * time.Millisecond)
 	defer t.Stop()
 	for !j.State.Done() {
 		select {
 		case <-t.C:
 		case <-ctx.Done():
-			c.SetContext(context.WithoutCancel(ctx)) // to be able to say so
-			if _, err := remote(c, "cancel", j.ID, nil); err != nil {
-				return model.Run{}, err
-			}
-			ctx = c.Context()
+			ctx = context.WithoutCancel(ctx) // to be able to say so
+			c.SetContext(ctx)
+			_ = ask("cancel", nil) // the job says below how it ended
 		}
-		if _, err := remote(c, "job", j.ID, &j); err != nil {
+		if err := ask("job", &j); err != nil {
 			return model.Run{}, err
 		}
 		progress(j)
