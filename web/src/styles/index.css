@@ -1,34 +1,34 @@
 @import 'tailwindcss' source('../');
 
 /* A terminal: one monospaced face, square corners, dashed rules and bars made of
-   segments. Green on black, one bright green for what can be acted on and what
+   segments. Blue on black, one bright blue for what can be acted on and what
    answered, and state colours that always come with a shape and a word. The
    night watch and the light theme have the same roles in other colours. */
 :root {
   color-scheme: dark;
-  --c-page: #050805;
-  --c-panel: #070c08;
-  --c-sunken: #0a120c;
-  --c-track: #142218;
-  --c-line: #24402c;
-  --c-control: #5b8f69;
-  --c-ink: #c9f5d3;
-  --c-soft: #83b592;
-  --c-accent: #4be37a;
-  --c-accent-ink: #03140a;
-  --c-accent-wash: #10271a;
-  --c-rail: #050805;
-  --c-rail-ink: #83b592;
-  --c-rail-on: #10271a;
-  --c-rail-line: #24402c;
-  --c-signal: #4be37a;
-  --c-bright: #d8ffe1;
+  --c-page: #04070d;
+  --c-panel: #070c15;
+  --c-sunken: #0a111d;
+  --c-track: #14203a;
+  --c-line: #243a5e;
+  --c-control: #5b7bab;
+  --c-ink: #d3e4ff;
+  --c-soft: #8aa5cc;
+  --c-accent: #5aa9ff;
+  --c-accent-ink: #03101f;
+  --c-accent-wash: #10233f;
+  --c-rail: #04070d;
+  --c-rail-ink: #8aa5cc;
+  --c-rail-on: #10233f;
+  --c-rail-line: #243a5e;
+  --c-signal: #5aa9ff;
+  --c-bright: #e4efff;
   --c-badge: #ffd24a;
-  --c-good: #4be37a;
+  --c-good: #3ddc84;
   --c-warning: #ffd24a;
   --c-serious: #ff7f5c;
   --c-critical: #ff5f5f;
-  --c-neutral: #7ea58a;
+  --c-neutral: #7f95b5;
 }
 :root[data-theme='night'] {
   color-scheme: dark;
@@ -58,29 +58,29 @@
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --c-page: #eef4ef;
+  --c-page: #eef3fa;
   --c-panel: #ffffff;
-  --c-sunken: #f4f9f5;
-  --c-track: #dbe8de;
-  --c-line: #bdd2c3;
-  --c-control: #5f8069;
-  --c-ink: #0b2413;
-  --c-soft: #42604c;
-  --c-accent: #0b6b34;
+  --c-sunken: #f4f8fd;
+  --c-track: #d9e4f2;
+  --c-line: #bccde3;
+  --c-control: #5f7ba3;
+  --c-ink: #0b1a30;
+  --c-soft: #42587a;
+  --c-accent: #0b57b0;
   --c-accent-ink: #ffffff;
-  --c-accent-wash: #dcf1e2;
-  --c-rail: #07130b;
-  --c-rail-ink: #9cc4a8;
-  --c-rail-on: #12301c;
-  --c-rail-line: #24402c;
-  --c-signal: #4be37a;
-  --c-bright: #d8ffe1;
+  --c-accent-wash: #dbe8fa;
+  --c-rail: #070d18;
+  --c-rail-ink: #9db6da;
+  --c-rail-on: #122544;
+  --c-rail-line: #243a5e;
+  --c-signal: #5aa9ff;
+  --c-bright: #e4efff;
   --c-badge: #ffd24a;
   --c-good: #17994a;
   --c-warning: #d99208;
   --c-serious: #e2662a;
   --c-critical: #d1343d;
-  --c-neutral: #6d8875;
+  --c-neutral: #6d82a0;
 }
 
 @theme inline {

@@ -5,7 +5,7 @@
 A dashboard that is easier to find your way in. Nothing was removed, and the
 command line and stored data are the same.
 
-- A new look in the manner of a terminal: green on black, monospaced, square and
+- A new look in the manner of a terminal: blue on black, monospaced, square and
   compact. Settings also offer the cooler colours of the night watch and a light
   theme, and a bar at the top shows a scan at work
 - The overview has a map of the addresses that answered, findings by level, the

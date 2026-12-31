@@ -4,7 +4,7 @@ removed. The command line, your data and the safety checks are the same as in
 
 ## What is new
 
-- A new look in the manner of a terminal: green on black, monospaced, square and
+- A new look in the manner of a terminal: blue on black, monospaced, square and
   compact. Settings also offer the cooler colours of the night watch and a light
   theme, and a bar at the top shows a scan at work
 - The overview has a map of the addresses that answered, findings by level, the
