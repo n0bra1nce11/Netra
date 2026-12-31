@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0
+
+A dashboard that is easier to find your way in. Nothing was removed, and the
+command line and stored data are the same.
+
+- The menu is grouped by what you want to do: Scan, My network and Review. Each
+  page has a short description, and findings and changes you have not seen are
+  counted beside their names
+- History is now two pages: Past scans, and Changes. Monitoring is called
+  Scheduled scans, Topology is Network map and Exposure is Findings. Former
+  addresses of pages still work
+- A device leads to its services, web pages, findings and changes, and these
+  lead back to it
+- After a scan, the dashboard says how many devices answered, what changed and
+  what to look at, with a link to each
+- Changes can be searched
+
 ## 1.0.0
 
 First release.

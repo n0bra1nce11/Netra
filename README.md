@@ -30,8 +30,8 @@ Linux on amd64. Get the archive from the releases page, then:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf netra-1.0.0-linux-amd64.tar.gz
-cd netra-1.0.0-linux-amd64
+tar -xzf netra-1.1.0-linux-amd64.tar.gz
+cd netra-1.1.0-linux-amd64
 ./install-launcher.sh
 ~/.local/bin/netra open
 ```

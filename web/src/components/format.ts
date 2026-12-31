@@ -24,7 +24,7 @@ export function bytes(n: number) {
 export const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 export const where = (x: { address: string; port?: number; hostname?: string }) =>
-  (x.address || 'Whole run') + (x.port ? `:${x.port}` : '') + (x.hostname ? ` (${x.hostname})` : '');
+  (x.address || 'Whole scan') + (x.port ? `:${x.port}` : '') + (x.hostname ? ` (${x.hostname})` : '');
 
 /** The address of an endpoint if it is safe to open: HTTP or HTTPS, without
  * credentials, and to exactly the host and port that were observed. */

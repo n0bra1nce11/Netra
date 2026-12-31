@@ -129,7 +129,7 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
         <Select label="Profile" value={chosen?.name ?? ''} onChange={(e) => { setProfile(e.target.value); }} hint={chosen ? `${chosen.description ?? ''}. ${count(chosen.ports.length, 'port')}.` : undefined}>
           {profiles.data?.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
         </Select>
-        <Input label="Scope name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} hint="Runs with the same name and profile are compared with each other." />
+        <Input label="Scope name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} hint="Scans with the same name and profile are compared with each other." />
       </div>
       <details className="rounded-lg border border-line px-3 py-2">
         <summary className="text-sm font-medium">Ports, exclusions and host names</summary>
@@ -186,11 +186,11 @@ export function Scans() {
   const [problem, setProblem] = useState<string>();
   return (
     <>
-      <Heading title="Scans">Choose what to look at, read exactly what would be sent, then approve it.</Heading>
+      <Heading title="New scan">Choose what to look at, read exactly what would be sent, then approve it.</Heading>
       <Jobs />
       <div className="space-y-5">
         <Problem text={problem} />
-        <Panel title="New scan"><ScopeForm onPreview={(draft, plan) => { setProblem(undefined); setReview({ draft, plan }); }} /></Panel>
+        <Panel title="What to scan"><ScopeForm onPreview={(draft, plan) => { setProblem(undefined); setReview({ draft, plan }); }} /></Panel>
         <Panel title="Approvals"><Approvals version={version} /></Panel>
       </div>
       {review && <Review {...review} onClose={() => { setReview(undefined); }} onDone={(p) => { setReview(undefined); setProblem(p); setVersion(version + 1); }} />}

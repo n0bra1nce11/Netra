@@ -84,7 +84,7 @@ test('what could not be loaded is not called empty', async () => {
   const broken = { status: 500, body: { code: 'internal', error: 'broken' } };
   fakeServer({ 'GET /runs': { body: page([run]) }, 'GET /findings': broken, 'GET /changes': broken });
   open('/overview');
-  await screen.findByText('Latest runs');
+  await screen.findByText('Latest scans');
   await waitFor(() => expect(screen.getAllByText('broken').length).toBeGreaterThan(1));
   expect(screen.queryByText(/No findings|No changes/)).toBeNull();
 });
@@ -97,20 +97,20 @@ test('an emptied last page leads to the one before it', async () => {
   let total = 26;
   fakeServer({ 'GET /changes': { body: page([]) }, 'GET /baselines': { body: { baselines: {} } }, 'DELETE /runs/r1': () => { total = 25; return { status: 204 }; },
     'GET /runs': (c) => (total === 26 ? { body: { schema_version: 1, items: [run], total, limit: 25, offset: Number(new URLSearchParams(c.path.split('?')[1]).get('offset')) } } : runs(c)) });
-  open('/history');
+  open('/runs');
   await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
   await screen.findByText('26 to 26 of 26');
-  await userEvent.click(screen.getByRole('button', { name: /^Delete the run/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Delete the scan/ }));
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(await screen.findByRole('button', { name: /^Delete the run/ })).toBeTruthy();
-  expect(screen.queryByText('No runs yet')).toBeNull();
+  expect(await screen.findByRole('button', { name: /^Delete the scan/ })).toBeTruthy();
+  expect(screen.queryByText('No scans yet')).toBeNull();
 });
 
-test('a cut topology does not claim closed ports', async () => {
+test('a cut network map does not claim closed ports', async () => {
   const net = { id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [], endpoints: [], total_devices: 1, total_services: 501, total_endpoints: 0 };
   fakeServer({ 'GET /topology': { body: { networks: [net] } }, 'GET /services': { body: page([{ ...service, state: 'open' }]) } });
-  open('/topology');
+  open('/map');
   const d = await screen.findByRole('button', { name: /10\.0\.0\.5/ });
   expect(d.textContent).not.toContain('no open port');
   await userEvent.click(d);
@@ -252,13 +252,13 @@ test('endpoints are linked to an application only by the user', async () => {
   await waitFor(() => expect(sent(calls, 'PUT', '/applications/a1/links/e1')[0]?.body).toEqual({ environment: 'test' }));
 });
 
-test('monitoring shows why a schedule is paused and starts only on request', async () => {
+test('the schedules show why a schedule is paused and starts only on request', async () => {
   const s = { id: 'x1', name: 'Nightly', approval_id: 'ap1', interval_ns: 36e11, state: 'paused', reason: 'the route changed', created_at: run.started_at, missed: 2 };
   const calls = fakeServer({ 'GET /schedules': { body: { schedules: [s] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /approvals': { body: { approvals: [approval] } }, 'POST /monitor/start': { status: 204 } });
-  open('/monitoring');
+  open('/schedules');
   expect(await screen.findByText(/the route changed/)).toBeTruthy();
   expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
-  await userEvent.click(screen.getByRole('button', { name: 'Start monitoring' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Start schedules' }));
   await waitFor(() => expect(sent(calls, 'POST', '/monitor/start')).toHaveLength(1));
 });
 
@@ -272,8 +272,8 @@ test('a report hides addresses and names unless chosen', async () => {
   await waitFor(() => expect(sent(calls, 'POST', '/reports')[0]?.body).toEqual({ run_ids: ['r1'], format: 'json', addresses: false, names: false }));
 });
 
-const change = { id: 'c1', kind: 'unknown', subject: 'service', address: '10.0.0.5', port: 80, detail: 'was open; the later run did not test it', before_run_id: 'r0', after_run_id: 'r1', detected_at: run.started_at, acknowledged: false };
-const finding = { id: 'f1', rule: 'plaintext-http', rule_revision: 1, level: 'info', title: 'Web page without encryption', address: '10.0.0.5', port: 80, run_id: 'r1', evidence_ids: [], evidence: 'E', confidence: 'observed', observed_at: run.started_at, applicability: 'A', limitation: 'L', recommendation: 'R', acknowledged: false, occurrences: 1 };
+const change = { id: 'c1', network_id: 'n', kind: 'unknown', subject: 'service', address: '10.0.0.5', port: 80, detail: 'was open; the later run did not test it', before_run_id: 'r0', after_run_id: 'r1', detected_at: run.started_at, acknowledged: false };
+const finding = { id: 'f1', network_id: 'n', rule: 'plaintext-http', rule_revision: 1, level: 'info', title: 'Web page without encryption', address: '10.0.0.5', port: 80, run_id: 'r1', evidence_ids: [], evidence: 'E', confidence: 'observed', observed_at: run.started_at, applicability: 'A', limitation: 'L', recommendation: 'R', acknowledged: false, occurrences: 1 };
 const everything = {
   ...scans, ...registry,
   'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) }, 'GET /runs': { body: page([run]) }, 'GET /changes': { body: page([change]) }, 'GET /findings': { body: page([finding]) },
@@ -282,21 +282,22 @@ const everything = {
   'GET /topology': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [service], endpoints: [endpoint], total_devices: 1 }] } },
 };
 
-test('the topology says that it is logical', async () => {
+test('the network map says that it is logical', async () => {
   fakeServer(everything);
-  open('/topology');
+  open('/map');
   expect(await screen.findByText(/does not show cables, switches or access points/)).toBeTruthy();
 });
 
 test('partial runs and unknown changes are labelled', async () => {
   fakeServer(everything);
-  open('/history');
+  open('/runs');
   expect(await screen.findByText('Partial')).toBeTruthy();
-  expect(screen.getByText('Unknown')).toBeTruthy();
+  location.hash = '/changes';
+  expect(await screen.findByText('Unknown')).toBeTruthy();
   expect(screen.getByText(/the later run did not test it/)).toBeTruthy();
 });
 
-test.each(['overview', 'scans', 'devices', 'services', 'applications', 'topology', 'history', 'monitoring', 'exposure', 'reports', 'settings'])('%s has no detectable accessibility problem', async (p) => {
+test.each(['overview', 'scans', 'runs', 'schedules', 'devices', 'services', 'applications', 'map', 'findings', 'changes', 'reports', 'settings', 'devices?at=10.0.0.5&network=n', 'runs?run=r1'])('%s has no detectable accessibility problem', async (p) => {
   fakeServer(everything);
   open('/' + p);
   await screen.findByRole('heading', { level: 1 });
@@ -329,7 +330,7 @@ test('settings are changed only within what the server accepts', async () => {
 test('a network gets a name, and lists use it when there are several', async () => {
   const one = { id: 'n', identity: plan.network, last_run_at: run.started_at, name: 'Head office' };
   const calls = fakeServer({ ...everything, 'GET /networks': { body: { networks: [one, { ...one, id: 'm', name: '' }] } }, 'PUT /networks/n': { status: 204 } });
-  open('/topology');
+  open('/map');
   await userEvent.click(await screen.findByRole('button', { name: 'Name 10.0.0.0/24' }));
   await userEvent.type(screen.getByLabelText('Your name for this network'), 'Head office');
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -341,7 +342,7 @@ test('a network gets a name, and lists use it when there are several', async () 
 test('a schedule that could never run is not offered', async () => {
   const soon = { ...approval, expires_at: new Date(Date.now() + 8 * 36e5).toISOString() };
   fakeServer({ 'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /approvals': { body: { approvals: [soon] } } });
-  open('/monitoring');
+  open('/schedules');
   await userEvent.click(await screen.findByRole('button', { name: 'Add a schedule' }));
   await userEvent.type(screen.getByLabelText('Name'), 'Daily');
   await userEvent.selectOptions(screen.getByLabelText('Approval'), 'ap1');
@@ -350,4 +351,78 @@ test('a schedule that could never run is not offered', async () => {
   await userEvent.selectOptions(screen.getByLabelText('Repeat every'), '1440');
   expect(enable).toHaveProperty('disabled', true);
   expect(screen.getByRole('alert').textContent).toContain('ends before the first scan');
+});
+
+test('the menu says what each page is for', async () => {
+  fakeServer({ ...everything, 'GET /status': { body: { ...status, open_findings: 2, open_changes: 3 } } });
+  open('/overview');
+  const menu = await screen.findByRole('navigation');
+  expect(within(menu).getAllByRole('list').map((l) => within(l).getAllByRole('link').length)).toEqual([1, 3, 4, 3, 1]);
+  for (const g of ['Scan', 'My network', 'Review']) expect(within(menu).getByRole('list', { name: g })).toBeTruthy();
+  const link = await within(menu).findByRole('link', { name: 'Findings 2', description: 'Things worth checking' });
+  expect(link.getAttribute('href')).toBe('#/findings');
+  expect(within(menu).getByRole('link', { name: 'Changes 3' })).toBeTruthy();
+});
+
+test.each([['history', 'Past scans'], ['monitoring', 'Scheduled scans'], ['topology', 'Network map'], ['exposure', 'Findings']])('the former address %s still works', async (old, title) => {
+  fakeServer(everything);
+  open('/' + old);
+  expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
+  expect(screen.getByRole('link', { name: title, current: 'page' })).toBeTruthy();
+});
+
+test('a finding leads to its device, and the device to everything about it', async () => {
+  const calls = fakeServer(everything);
+  open('/findings');
+  await userEvent.click(await screen.findByRole('link', { name: '10.0.0.5:80' }));
+  const d = await screen.findByRole('dialog', { name: '10.0.0.5' });
+  expect(new URLSearchParams(calls.find((c) => c.path.startsWith('/devices?'))?.path.split('?')[1]).get('search')).toBe('10.0.0.5\n'); // not 10.0.0.50
+  for (const [name, page] of [['1 finding', 'findings'], ['1 change', 'changes'], ['1 service', 'services'], ['2 web pages', 'applications']] as const) {
+    expect((await within(d).findByRole('link', { name })).getAttribute('href')).toBe(`#/${page}?at=10.0.0.5&network=n`);
+  }
+  await userEvent.click(within(d).getByRole('link', { name: '1 change' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Changes' })).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText(/Only 10\.0\.0\.5/)).toBeTruthy();
+  await userEvent.click(screen.getByRole('link', { name: 'Show all' }));
+  await waitFor(() => expect(screen.queryByText(/Only 10\.0\.0\.5/)).toBeNull());
+});
+
+test('the dialog of a linked device closes and stays closed', async () => {
+  fakeServer(everything);
+  open('/devices?at=10.0.0.5&network=n');
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Details of 10.0.0.5' }));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+});
+
+test('an address that is none narrows nothing', async () => {
+  fakeServer(everything);
+  open('/findings?at=%3Cimg%20src%3Dx%3E');
+  expect(await screen.findByText('Web page without encryption')).toBeTruthy();
+  expect(screen.queryByText(/^Only/)).toBeNull();
+});
+
+test('a finished scan says what it found and where to look', async () => {
+  const done = { ...job, id: 'j3', state: 'completed', finished_at: run.finished_at, run_id: 'r1' };
+  const calls = fakeServer({ ...everything, 'GET /status': { body: { ...status, jobs: [done] } }, 'GET /runs/r1': { body: { ...run, state: 'completed', compared_with: 'r0' } } });
+  open('/scans');
+  const box = await screen.findByRole('status', { name: 'Scan finished' });
+  const to = async (name: string) => (await within(box).findByRole('link', { name })).getAttribute('href');
+  expect(await to('1 device answered')).toBe('#/devices?network=n');
+  expect(await to('1 change')).toBe('#/changes?run=r1');
+  expect(await to('1 finding')).toBe('#/findings?run=r1');
+  expect(calls.some((c) => c.path.startsWith('/findings?') && c.path.includes('run=r1'))).toBe(true);
+  await userEvent.click(within(box).getByRole('button', { name: 'Dismiss' }));
+  expect(screen.queryByRole('status', { name: 'Scan finished' })).toBeNull();
+});
+
+test('a scan that ended early or was the first does not claim that nothing changed', async () => {
+  const done = { ...job, id: 'j2', state: 'cancelled', finished_at: run.finished_at, run_id: 'r1' };
+  fakeServer({ ...everything, 'GET /changes': { body: page([]) }, 'GET /status': { body: { ...status, jobs: [done] } }, 'GET /runs/r1': { body: { ...run, state: 'cancelled' } } });
+  open('/scans');
+  const box = await screen.findByRole('status', { name: 'Scan ended early' });
+  expect(await within(box).findByText(/no earlier scan to compare with/)).toBeTruthy();
+  expect(within(box).queryByText(/0 changes/)).toBeNull();
 });

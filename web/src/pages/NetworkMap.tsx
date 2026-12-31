@@ -3,6 +3,7 @@ import { query, send } from '../api/client';
 import { useAction, useApi } from '../api/hooks';
 import type { Device, Endpoint, Page, Service, TopologyNetwork } from '../api/types';
 import { count, when } from '../components/format';
+import { DeviceLink } from '../components/links';
 import { Host, Port, ServiceName } from '../components/states';
 import { Button, Dialog, Empty, Facts, Heading, Input, Loading, Notice, Panel, Problem } from '../components/ui';
 
@@ -64,7 +65,7 @@ function Chosen({ device: d }: { device: Device }) {
   const pages = ends.data?.items.filter((e) => e.device_id === d.id) ?? [];
   return (
     <div className="grid gap-5 border-t border-line bg-sunken px-4 py-4 md:grid-cols-2" aria-live="polite">
-      <div><h3 className="mb-2">{d.label || d.address}</h3><Facts rows={[['Address', <span className="mono">{d.address}</span>], ['State', <Host state={d.state} />], ['MAC address', d.mac && <span className="mono">{d.mac}</span>], ['Last seen', when(d.last_seen)]]} /></div>
+      <div><h3 className="mb-2">{d.label || d.address}</h3><Facts rows={[['Address', <DeviceLink address={d.address} network={d.network_id}>{d.address}</DeviceLink>], ['State', <Host state={d.state} />], ['MAC address', d.mac && <span className="mono">{d.mac}</span>], ['Last seen', when(d.last_seen)]]} /></div>
       <div>
         <h3 className="mb-2">Services and pages</h3>
         <Problem text={all.error ?? ends.error} />
@@ -109,11 +110,11 @@ function Network({ net, onSaved }: { net: TopologyNetwork; onSaved: () => void }
   );
 }
 
-export function Topology() {
+export function NetworkMap() {
   const list = useApi<{ networks: TopologyNetwork[] }>('/topology');
   return (
     <>
-      <Heading title="Topology">Which addresses were seen through which interface. Choose a device to see what it offers.</Heading>
+      <Heading title="Network map">A picture of each network and the devices seen on it. Choose a device to see what it offers.</Heading>
       <div className="space-y-5">
         <Notice>This is a logical view. It does not show cables, switches or access points, because a scan cannot see them. A dashed line means that the device did not answer the latest scan, or that the scan did not try it.</Notice>
         <Problem text={list.error} />

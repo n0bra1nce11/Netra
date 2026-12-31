@@ -4,6 +4,7 @@ import type { Change, Device, Endpoint, Finding, Page, Run, Service } from '../a
 import { Live } from '../app/live';
 import { count, when, where } from '../components/format';
 import { Jobs } from '../components/Jobs';
+import { DeviceLink, PageLink } from '../components/links';
 import { Kind, LevelMark, RunState } from '../components/states';
 import { Empty, Heading, Loading, Panel, Problem } from '../components/ui';
 
@@ -63,20 +64,20 @@ export function Overview() {
           <Figure name="Devices" value={devices.data?.total} href="#/devices" note="recorded, on all networks" />
           <Figure name="Services" value={services.data?.total} href="#/services" note="ports that were open once" />
           <Figure name="Web endpoints" value={endpoints.data?.total} href="#/applications" note="pages that answered" />
-          <Figure name="To review" value={status ? status.open_findings + status.open_changes : undefined} href="#/exposure" note={status ? `${count(status.open_findings, 'finding')}, ${count(status.open_changes, 'change')}` : ''} />
+          <Figure name="To review" value={status ? status.open_findings + status.open_changes : undefined} href="#/findings" note={status ? `${count(status.open_findings, 'finding')}, ${count(status.open_changes, 'change')}` : ''} />
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
-          <Panel title="Worth a look" actions={<a href="#/exposure" className="text-sm font-medium text-accent underline">All findings</a>}>
+          <Panel title="Worth a look" actions={<PageLink page="findings">All findings</PageLink>}>
             {findings.error ? <div className="p-4"><Problem text={findings.error} /></div> : !findings.data ? <Loading /> : fresh.length === 0 ? <Empty title="No findings">Findings point at things a person should look at. They are not a security verdict.</Empty> :
-              <Rows items={fresh} row={(f) => <><span className="min-w-0 break-words"><span className="font-medium">{f.title}</span> <span className="mono text-soft">{where(f)}</span></span><LevelMark level={f.level} /></>} />}
+              <Rows items={fresh} row={(f) => <><span className="min-w-0 break-words"><span className="font-medium">{f.title}</span> <DeviceLink address={f.address} network={f.network_id}>{where(f)}</DeviceLink></span><LevelMark level={f.level} /></>} />}
           </Panel>
-          <Panel title="Latest changes" actions={<a href="#/history" className="text-sm font-medium text-accent underline">History</a>}>
+          <Panel title="Latest changes" actions={<PageLink page="changes">All changes</PageLink>}>
             {changes.error ? <div className="p-4"><Problem text={changes.error} /></div> : !changes.data ? <Loading /> : !changes.data.items.length ? <Empty title="No changes">Changes appear after the second scan of the same scope.</Empty> :
-              <Rows items={changes.data.items} row={(c) => <><span className="mono min-w-0 break-words">{where(c)}</span><span className="flex gap-3 text-soft"><Kind kind={c.kind} /><span>{when(c.detected_at)}</span></span></>} />}
+              <Rows items={changes.data.items} row={(c) => <><span className="min-w-0 break-words"><DeviceLink address={c.address} network={c.network_id}>{where(c)}</DeviceLink></span><span className="flex gap-3 text-soft"><Kind kind={c.kind} /><span>{when(c.detected_at)}</span></span></>} />}
           </Panel>
         </div>
-        <Panel title="Latest runs">
-          {!runs.data ? !runs.error && <Loading /> : <Rows items={runs.data.items} row={(r) => <><span className="font-medium">{r.scope_name || r.profile || 'Scan'} <span className="font-normal text-soft">{when(r.started_at)}</span></span><span className="flex gap-4"><span className="text-soft">{r.coverage.attempted} of {r.coverage.planned} attempts</span><RunState state={r.state} /></span></>} />}
+        <Panel title="Latest scans" actions={<PageLink page="runs">All scans</PageLink>}>
+          {!runs.data ? !runs.error && <Loading /> : <Rows items={runs.data.items} row={(r) => <><span><PageLink page="runs" narrow={{ run: r.id }}>{r.scope_name || r.profile || 'Scan'}</PageLink> <span className="font-normal text-soft">{when(r.started_at)}</span></span><span className="flex gap-4"><span className="text-soft">{r.coverage.attempted} of {r.coverage.planned} attempts</span><RunState state={r.state} /></span></>} />}
         </Panel>
       </div>
     </>

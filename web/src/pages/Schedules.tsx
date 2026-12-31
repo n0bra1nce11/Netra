@@ -44,7 +44,7 @@ function Edit({ schedule: s, approvals, onClose, onSaved }: { schedule: Schedule
   );
 }
 
-export function Monitoring() {
+export function Schedules() {
   const { status, refresh } = useContext(Live);
   const list = useApi<{ schedules: Schedule[] }>('/schedules');
   const events = useApi<{ events: ScheduleEvent[] }>('/schedules/events');
@@ -57,7 +57,7 @@ export function Monitoring() {
   const names = new Map(list.data?.schedules.map((s) => [s.id, s.name]));
   return (
     <>
-      <Heading title="Monitoring" actions={<Button onClick={() => { setEditing({}); }}>Add a schedule</Button>}>Repeat approved scans and notice changes while Netra runs.</Heading>
+      <Heading title="Scheduled scans" actions={<Button onClick={() => { setEditing({}); }}>Add a schedule</Button>}>Repeat approved scans and notice changes while Netra runs.</Heading>
       <Jobs />
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-panel px-4 py-4">
@@ -65,7 +65,7 @@ export function Monitoring() {
             <p className="font-medium"><State look={on ? 'good' : 'open'}>{on ? 'Schedules are running' : 'Schedules are not running'}</State></p>
             <p className="mt-0.5 max-w-xl text-sm text-soft">{on ? `Since ${when(status?.monitoring_since)}. You can close this page. It goes on until you stop it or this computer shuts off, on most systems also after you log out.` : 'Nothing is scanned by itself. Netra never starts on login.'}</p>
           </div>
-          <Button tone={on ? 'plain' : 'main'} disabled={act.busy || !status} onClick={() => void act.run(async () => { await send('POST', on ? '/monitor/stop' : '/monitor/start'); reload(); })}>{on ? 'Stop monitoring' : 'Start monitoring'}</Button>
+          <Button tone={on ? 'plain' : 'main'} disabled={act.busy || !status} onClick={() => void act.run(async () => { await send('POST', on ? '/monitor/stop' : '/monitor/start'); reload(); })}>{on ? 'Stop schedules' : 'Start schedules'}</Button>
         </div>
         {!removing && <Problem text={act.error} />}
         <Panel title="Schedules">
@@ -74,7 +74,7 @@ export function Monitoring() {
               { head: 'Schedule', cell: (s) => <><span className="font-medium">{s.name}</span><span className="block text-xs text-soft">every {duration(s.interval_ns)}</span></> },
               { head: 'State', cell: (s) => <><State look={s.state === 'enabled' ? 'good' : s.state === 'paused' ? 'warning' : 'neutral'}>{{ enabled: 'Enabled', paused: 'Paused', disabled: 'Disabled' }[s.state]}</State>{s.reason && <span className="block text-xs">{s.reason}</span>}</> },
               { head: 'Last result', wide: true, cell: (s) => <>{s.last_result || 'Not run yet'}{s.last_run_at && <span className="block text-xs text-soft">{when(s.last_run_at)}</span>}</> },
-              { head: 'Next', cell: (s) => <>{when(s.next_run_at)}{s.missed > 0 && <span className="block text-xs text-soft">{count(s.missed, 'run')} missed</span>}</> },
+              { head: 'Next', cell: (s) => <>{when(s.next_run_at)}{s.missed > 0 && <span className="block text-xs text-soft">{count(s.missed, 'scan')} missed</span>}</> },
               { head: 'Actions', cell: (s) => (
                 <span className="flex flex-wrap gap-2">
                   {s.state === 'enabled' ? <Button disabled={act.busy} aria-label={`Disable ${s.name}`} onClick={() => void act.run(async () => { await send('POST', `/schedules/${encodeURIComponent(s.id)}/disable`); reload(); })}>Disable</Button> : <Button aria-label={`Enable ${s.name}`} onClick={() => { setEditing({ schedule: s }); }}>Enable</Button>}
@@ -94,7 +94,7 @@ export function Monitoring() {
       {editing && <Edit schedule={editing.schedule} approvals={approvals.data?.approvals ?? []} onClose={() => { setEditing(undefined); }} onSaved={() => { setEditing(undefined); reload(); }} />}
       {removing && <Confirm title={`Delete ${removing.name}?`} action="Delete" busy={act.busy} error={act.error} onClose={() => { setRemoving(undefined); }}
         onConfirm={() => void act.run(async () => { await send('DELETE', `/schedules/${encodeURIComponent(removing.id)}`); setRemoving(undefined); reload(); })}>
-        Its scan in progress stops. Runs it made stay in the history.
+        Its scan in progress stops. The scans it made stay in Past scans.
       </Confirm>}
     </>
   );

@@ -28,7 +28,7 @@ const status = () => {
   return s.status;
 };
 const install = (...args: string[]) => execFileSync('unshare', ['--user', '--map-user=1000', '--map-group=1000', join(repo, 'scripts/install-launcher.sh'), ...args], { env, encoding: 'utf8' });
-const pages = ['overview', 'scans', 'monitoring', 'devices', 'services', 'applications', 'topology', 'history', 'exposure', 'reports', 'settings'];
+const pages = ['devices?at=10.77.0.5', 'overview', 'scans', 'runs', 'schedules', 'devices', 'services', 'applications', 'map', 'findings', 'changes', 'reports', 'settings'];
 
 function fixture(path: string): Promise<string> {
   return new Promise((ok, fail) => {
@@ -131,7 +131,7 @@ test('a page without a session shows nothing', async ({ browser }) => {
 
 test('preview, approve and find a web service on an unusual port', async () => {
   await fixture('/reset');
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await expect(page.locator('option', { hasText: 'lab0' })).toBeAttached();
   await page.getByLabel('Interface').selectOption('lab0');
   await page.getByLabel('Targets').fill('10.77.0.5, 10.77.0.6');
@@ -179,18 +179,43 @@ test('an endpoint joins an application only when the user says so', async () => 
 
 test('a second scan shows what changed', async () => {
   await fixture('/start?addr=10.77.0.6:8100');
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await page.getByRole('button', { name: 'Scan again: Lab' }).click();
-  await go(page, 'History');
+  await go(page, 'Changes');
   await expect(page.getByRole('row', { name: /New.*10\.77\.0\.6:8100/ }).first()).toBeVisible({ timeout: 60_000 });
-  await go(page, 'Topology');
+  await go(page, 'Network map');
   await page.getByRole('button', { name: /^10\.77\.0\.6 .*2 open ports/ }).press('Enter');
   await expect(page.getByRole('heading', { level: 3, name: '10.77.0.6' })).toBeVisible();
   await expect(page.getByText('does not show cables, switches or access points')).toBeVisible();
 });
 
+test('a finished scan leads to its results, and these to each other', async () => {
+  await go(page, 'New scan');
+  const done = page.getByRole('status', { name: 'Scan finished' });
+  await expect(done.getByRole('link', { name: '2 devices answered' })).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'finished.png') });
+  await done.getByRole('link', { name: /^\d+ findings?$/ }).click();
+  await expect(page.getByText('Only one scan')).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: '10.77.0.5:18080' }).first().click();
+  const device = page.getByRole('dialog', { name: '10.77.0.5' });
+  await expect(device).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'device.png') });
+  await device.getByRole('link', { name: /^\d+ services?$/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible();
+  await expect(page.getByText('Only 10.77.0.5')).toBeVisible();
+  await expect(page.getByRole('row', { name: /10\.77\.0\.5:18080/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /10\.77\.0\.6/ })).toHaveCount(0);
+  await page.goBack(); // the browser's own way back works too
+  await expect(page.getByRole('dialog', { name: '10.77.0.5' })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(done.getByRole('link', { name: '1 change' })).toBeVisible();
+  await done.getByRole('link', { name: '1 change' }).click();
+  await expect(page.getByRole('row', { name: /New.*10\.77\.0\.6:8100/ })).toBeVisible();
+});
+
 test('a running scan can be cancelled', async () => {
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await expect(page.locator('option', { hasText: 'lab0' })).toBeAttached();
   await page.getByLabel('Interface').selectOption('lab0');
   await page.getByLabel('Targets').fill('10.77.0.5');
@@ -204,19 +229,19 @@ test('a running scan can be cancelled', async () => {
   if (shots) await page.screenshot({ path: join(shots, 'progress.png') });
   await page.getByRole('button', { name: 'Cancel scan' }).click();
   await expect(page.getByRole('progressbar')).toBeHidden();
-  await go(page, 'History');
+  await go(page, 'Past scans');
   await expect(page.getByRole('row', { name: /Long.*Cancelled/ })).toBeVisible();
 });
 
 test('a schedule survives closing the page', async () => {
-  await go(page, 'Monitoring');
+  await go(page, 'Scheduled scans');
   await page.getByRole('button', { name: 'Add a schedule' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Every hour');
   const lab = await page.getByRole('combobox', { name: 'Approval' }).locator('option', { hasText: 'Lab,' }).getAttribute('value');
   await page.getByRole('combobox', { name: 'Approval' }).selectOption(lab);
   await page.getByRole('button', { name: 'Enable' }).click();
   await expect(page.getByRole('row', { name: /Every hour.*Enabled/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Start monitoring' }).click();
+  await page.getByRole('button', { name: 'Start schedules' }).click();
   await expect(page.getByText('Schedules are running')).toBeVisible();
   const context = page.context();
   await page.close();
@@ -225,7 +250,7 @@ test('a schedule survives closing the page', async () => {
   page = await context.newPage();
   watch(page);
   await page.goto(await launched());
-  await go(page, 'Monitoring');
+  await go(page, 'Scheduled scans');
   await expect(page.getByText('Schedules are running')).toBeVisible();
 });
 
@@ -267,7 +292,7 @@ for (const theme of ['light', 'dark'] as const) {
           return r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.html.slice(0, 160)} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
         });
         bad.push(...found.map((f) => `${name} at ${width}: ${f}`));
-        if (shots) await page.screenshot({ path: join(shots, `${name}-${width}-${theme}.png`), fullPage: true });
+        if (shots) await page.screenshot({ path: join(shots, `${name.replace(/\W.*/, '-one')}-${width}-${theme}.png`), fullPage: true });
       }
     }
     await page.setViewportSize({ width: 1280, height: 800 });

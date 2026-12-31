@@ -4,6 +4,7 @@ import { useAction, useApi } from '../api/hooks';
 import type { Finding, Page } from '../api/types';
 import { Live } from '../app/live';
 import { when, where } from '../components/format';
+import { DeviceLink, exactly, Narrowed, PageLink, useNarrow } from '../components/links';
 import { confidence, LevelMark, State } from '../components/states';
 import { Button, Empty, Facts, Heading, Listing, Notice, Panel, Problem, Search } from '../components/ui';
 
@@ -12,8 +13,8 @@ function Item({ f, onSeen, busy }: { f: Finding; onSeen: () => void; busy: boole
     <li className="px-4 py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[15px]">{f.title}</h3>
-          <p className="mono text-sm break-all text-soft">{where(f)}</p>
+          <h2 className="text-[15px]">{f.title}</h2>
+          <p className="text-sm break-all"><DeviceLink address={f.address} network={f.network_id}>{where(f)}</DeviceLink></p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           {f.stale ? <State look="neutral" title="A later scan looked again and this did not apply any more.">No longer observed</State> : <LevelMark level={f.level} />}
@@ -23,26 +24,28 @@ function Item({ f, onSeen, busy }: { f: Finding; onSeen: () => void; busy: boole
       <p className="mt-2 max-w-3xl text-sm">{f.evidence}</p>
       <details className="mt-2 text-sm">
         <summary className="font-medium text-accent">What this means and what to do</summary>
-        <div className="mt-2 max-w-3xl"><Facts rows={[['What to do', f.recommendation], ['Matters for', f.applicability], ['Limits', f.limitation], ['Known by', confidence(f.confidence)], ['Observed', `${when(f.observed_at)}${f.occurrences > 1 ? `, in ${f.occurrences} runs` : ''}`], ['Rule', <span className="mono">{f.rule}</span>], ['Run', <span className="mono">{f.run_id}</span>]]} /></div>
+        <div className="mt-2 max-w-3xl"><Facts rows={[['What to do', f.recommendation], ['Matters for', f.applicability], ['Limits', f.limitation], ['Known by', confidence(f.confidence)], ['Observed', `${when(f.observed_at)}${f.occurrences > 1 ? `, in ${f.occurrences} scans` : ''}`], ['Rule', <span className="mono">{f.rule}</span>], ['Scan', <PageLink page="runs" narrow={{ run: f.run_id }}>Show the scan</PageLink>]]} /></div>
       </details>
     </li>
   );
 }
 
-export function Exposure() {
+export function Findings() {
+  const narrow = useNarrow();
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
-  const list = useApi<Page<Finding>>(query('/findings', { search, offset, limit: 50 }));
+  const list = useApi<Page<Finding>>(query('/findings', { search: exactly(narrow.at, '\n') ?? search, network: narrow.network, run: narrow.run, offset, limit: 50 }));
   const act = useAction();
   const { refresh } = useContext(Live);
   return (
     <>
-      <Heading title="Exposure" actions={<Search label="Search findings" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Observations a person should look at, each with its evidence and its limits.</Heading>
+      <Heading title="Findings" actions={!narrow.at && <Search label="Search findings" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Things worth checking, each with its evidence, its limits and what to do.</Heading>
+      <Narrowed page="findings" by={narrow} />
       <div className="space-y-5">
         <Notice>A finding is not a vulnerability, and an empty list does not mean that a network is secure. There is no overall score.</Notice>
         <Problem text={act.error} />
-        <Panel title="Findings">
-          <Listing list={list} onMove={setOffset} empty={<Empty title={search ? 'Nothing matches' : 'No findings'}>{search ? undefined : 'Findings appear here when a scan observes something its rules point at.'}</Empty>}>
+        <Panel>
+          <Listing list={list} onMove={setOffset} empty={<Empty title={search ? 'Nothing matches' : 'No findings'}>{search || narrow.at || narrow.run ? undefined : 'Findings appear here when a scan observes something its rules point at.'}</Empty>}>
             {(items) => <ul className="divide-y divide-line">{items.map((f) => <Item key={f.id} f={f} busy={act.busy} onSeen={() => void act.run(async () => { await send('POST', `/findings/${encodeURIComponent(f.id)}/acknowledge`); list.reload(); refresh(); })} />)}</ul>}
           </Listing>
         </Panel>

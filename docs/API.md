@@ -22,7 +22,7 @@ There are no CORS headers.
 
 Answers are JSON with `schema_version`. Lists that can be long take `limit` (at
 most 500), `offset`, `search` and `network`, and return `items`, `total`,
-`limit` and `offset`. Errors have a `code` and a text in `error`:
+`limit` and `offset`. `/changes` and `/findings` also take `run`. Errors have a `code` and a text in `error`:
 
 | Status | `code` | Meaning |
 |---|---|---|

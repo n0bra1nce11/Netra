@@ -585,3 +585,17 @@ func TestNetworkNamesEndWithTheirRuns(t *testing.T) {
 		t.Errorf("%v %v", err, n)
 	}
 }
+
+func TestFindingsOfOneRun(t *testing.T) {
+	l := newLab(t)
+	s := httptest.NewServer(http.NotFoundHandler()) // a page without encryption is a finding
+	t.Cleanup(s.Close)
+	l.net.Serve("10.77.0.5:18080", s.Listener.Addr().String())
+	run := l.scan(t, l.approve(t, []string{"10.77.0.5"}, 18080))
+	for id, want := range map[string]bool{run.ID: true, "": true, "another": false} {
+		p, err := l.Store.Findings(t.Context(), model.Query{RunID: id})
+		if err != nil || (p.Total > 0) != want {
+			t.Errorf("run %q: %v, %d findings", id, err, p.Total)
+		}
+	}
+}

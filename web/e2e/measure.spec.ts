@@ -11,7 +11,7 @@ test('time the dashboard', async ({ page }) => {
   try {
     await page.goto(netra('open', '--print').trim());
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    for (const [name, ready] of [['overview', 'Latest runs'], ['services', '10.77.0.1:8000'], ['topology', 'Show 40 more of 254']] as const) {
+    for (const [name, ready] of [['overview', 'Latest scans'], ['services', '10.77.0.1:8000'], ['map', 'Show 40 more of 254']] as const) {
       const times: number[] = [];
       for (let i = 0; i < 10; i++) {
         await page.goto('about:blank');

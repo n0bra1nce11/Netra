@@ -140,8 +140,12 @@ func (s *Store) Changes(ctx context.Context, q model.Query) (model.Page[model.Ch
 // Findings lists findings: current before out of date, new before seen, and
 // then by how much they matter.
 func (s *Store) Findings(ctx context.Context, q model.Query) (model.Page[model.Finding], error) {
+	f := network(q)
+	if q.RunID != "" { // the latest run that observed it
+		f.and("doc ->> '$.run_id' = ?", q.RunID)
+	}
 	return page[model.Finding](ctx, s, "findings",
-		"stale, acknowledged, CASE doc ->> '$.level' WHEN 'attention' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, at DESC, id", q, network(q))
+		"stale, acknowledged, CASE doc ->> '$.level' WHEN 'attention' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, at DESC, id", q, f)
 }
 
 // CurrentFindings returns the findings of a network that are not out of date.

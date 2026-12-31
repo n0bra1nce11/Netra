@@ -273,6 +273,7 @@ export interface Change {
   id: string;
   kind: ChangeKind;
   subject: string;
+  network_id: string;
   address: string;
   port?: number;
   hostname?: string;
@@ -290,6 +291,7 @@ export interface Finding {
   rule: string;
   level: Level;
   title: string;
+  network_id: string;
   address: string;
   port?: number;
   hostname?: string;
