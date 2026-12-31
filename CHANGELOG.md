@@ -21,6 +21,8 @@ command line and stored data are the same.
 - After a scan, the dashboard says how many devices answered, what changed and
   what to look at, with a link to each
 - Changes can be searched
+- The address of a web page under Services opens that page in a new tab. A link
+  beside it leads to the device
 
 ## 1.0.0
 

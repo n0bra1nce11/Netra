@@ -2,10 +2,23 @@ import { useState } from 'react';
 import { query, send } from '../api/client';
 import { useAction, useApi, useNetworks } from '../api/hooks';
 import type { Page, Service } from '../api/types';
-import { when } from '../components/format';
-import { DeviceLink, exactly, Narrowed, useNarrow } from '../components/links';
+import { safeUrl, when } from '../components/format';
+import { exactly, Narrowed, to, useNarrow } from '../components/links';
 import { Port, ServiceName } from '../components/states';
 import { Empty, Heading, Listing, Panel, Problem, Search, Table } from '../components/ui';
+
+/** Opens the page itself where one answered over HTTP. A browser can do nothing
+ * with the other services, so their addresses are text. */
+function Address({ service: s }: { service: Service }) {
+  const at = `${s.address}:${s.port}`;
+  const url = s.state === 'open' && s.hint.confidence === 'observed' ? safeUrl({ ...s, scheme: s.hint.name, url: `${s.hint.name}://${at}/` }) : undefined;
+  return (
+    <>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`${s.hint.name}://${at} (opens in a new tab)`} title="Open this page in a new tab. It is the right one only while you are connected to its network." className="mono text-accent">{at}<span aria-hidden="true"> ↗</span></a> : <span className="mono">{at}</span>}
+      <a href={to('devices', { at: s.address, network: s.network_id })} aria-label={`Device of ${at}`} className="block w-fit text-xs text-soft">Device</a>
+    </>
+  );
+}
 
 export function Services() {
   const narrow = useNarrow();
@@ -23,7 +36,7 @@ export function Services() {
         <Listing list={list} onMove={setOffset} empty={search || narrow.at ? <Empty title="Nothing matches">Try an address, a port as :8080, or a product.</Empty> : <Empty title="No services yet">Open ports appear here after a scan. <a className="text-accent" href="#/scans">Prepare a scan</a></Empty>}>
           {(items) => (
             <Table name="Services" rows={items} columns={[
-              { head: 'Address', cell: (s) => <DeviceLink address={s.address} network={s.network_id}>{`${s.address}:${s.port}`}</DeviceLink> },
+              { head: 'Address', cell: (s) => <Address service={s} /> },
               { head: 'Service', cell: (s) => <ServiceName hint={s.hint} /> },
               { head: 'State', cell: (s) => <Port state={s.state} /> },
               ...(networks.several ? [{ head: 'Network', cell: (s: Service) => networks.nameOf(s.network_id) }] : []),

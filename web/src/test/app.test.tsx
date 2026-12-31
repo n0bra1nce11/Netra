@@ -477,3 +477,20 @@ test('before the first scan the overview shows where everything will be, and how
   expect(await screen.findByText('No address has answered yet')).toBeTruthy();
   for (const name of ['Open services', 'Worth a look', 'Latest changes', 'Latest scans']) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
 });
+
+test('a service address opens the web page itself, and only where a web page answered', async () => {
+  const at = (id: string, port: number, name: string, more = {}) => ({ ...service, id, port, state: 'open', hint: { name, confidence: 'observed' }, ...more });
+  fakeServer({ ...everything, 'GET /services': { body: page([
+    at('s1', 8080, 'http'), at('s2', 443, 'https'), at('s3', 22, 'ssh'),
+    at('s4', 8000, 'http', { hint: { name: 'http', confidence: 'inferred' } }), at('s5', 81, 'http', { state: 'closed' }), at('s6', 82, 'http', { address: '10.0.0.5@evil.example' }),
+  ]) } });
+  open('/services');
+  const web = await screen.findByRole('link', { name: 'http://10.0.0.5:8080 (opens in a new tab)' });
+  expect(web.getAttribute('href')).toBe('http://10.0.0.5:8080/');
+  expect(web.getAttribute('target')).toBe('_blank');
+  expect(web.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.getByRole('link', { name: 'https://10.0.0.5:443 (opens in a new tab)' }).getAttribute('href')).toBe('https://10.0.0.5/');
+  expect(document.querySelectorAll('td a[target="_blank"]')).toHaveLength(2);
+  expect(screen.getByText('10.0.0.5:22').closest('a')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Device of 10.0.0.5:22' }).getAttribute('href')).toBe('#/devices?at=10.0.0.5&network=n');
+});
