@@ -233,6 +233,7 @@ func (s *Server) table() []route {
 		get("endpoints", paged(func(r *http.Request, q model.Query) (model.Page[model.Endpoint], error) {
 			return a.Endpoints(r.Context(), q)
 		})),
+		get("summary", func(r *http.Request) (any, error) { return a.Store.Summary(r.Context()) }),
 		get("topology", func(r *http.Request) (any, error) {
 			v, err := a.Topology(r.Context())
 			return list("networks", v, err)

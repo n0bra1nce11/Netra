@@ -314,7 +314,7 @@ func TestScanThroughAPI(t *testing.T) {
 		t.Errorf("%+v", x)
 	}
 	for _, p := range []string{"status", "interfaces", "profiles", "approvals", "jobs", "runs", "runs/" + j.RunID, "runs/" + j.RunID + "/observations", "devices", "services", "applications", "suggestions",
-		"topology", "findings", "changes", "schedules", "schedules/events", "settings", "doctor", "history?subject=application:" + x.ID, "compare?before=" + j.RunID + "&after=" + j.RunID} {
+		"topology", "summary", "findings", "changes", "schedules", "schedules/events", "settings", "doctor", "history?subject=application:" + x.ID, "compare?before=" + j.RunID + "&after=" + j.RunID} {
 		if c := r.do("GET", "/api/v1/"+p, nil, new(any)); c != 200 {
 			t.Errorf("%s: %d", p, c)
 		}

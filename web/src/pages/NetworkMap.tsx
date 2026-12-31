@@ -19,11 +19,11 @@ function Graph({ net, devices, chosen, onChoose }: { net: TopologyNetwork; devic
   const cutShort = (net.total_services ?? 0) > net.services.length;
   const y = (i: number) => (height - devices.length * row) / 2 + i * row + row / 2;
   return (
-    <div className="overflow-x-auto p-4" tabIndex={0} role="region" aria-label="Picture of the network">
+    <div className="dots overflow-x-auto p-4" tabIndex={0} role="region" aria-label="Picture of the network">
       <svg viewBox={`0 0 860 ${height}`} width="860" height={height} role="group" aria-label={`${net.identity.prefix} seen from this computer`} className="mx-auto block min-w-[860px] text-[13px]">
         <g className="fill-transparent stroke-control" strokeWidth="1.5">
           <path d={`M170 ${mid}H230`} />
-          {devices.map((d, i) => <path key={d.id} d={`M430 ${mid}C485 ${mid} 485 ${y(i)} 540 ${y(i)}`} strokeDasharray={d.state === 'reachable' ? undefined : '4 5'} className={d.id === chosen ? 'stroke-accent' : ''} />)}
+          {devices.map((d, i) => <path key={d.id} d={`M430 ${mid}C485 ${mid} 485 ${y(i)} 540 ${y(i)}`} strokeDasharray={d.state === 'reachable' ? undefined : '4 5'} className={d.id === chosen || d.state === 'reachable' ? 'stroke-accent' : ''} strokeWidth={d.id === chosen ? 3 : undefined} />)}
         </g>
         <g>
           <rect data-node x="10" y={mid - 27} width="160" height="54" rx="10" className="fill-accent" />
@@ -45,7 +45,8 @@ function Graph({ net, devices, chosen, onChoose }: { net: TopologyNetwork; devic
             <g key={d.id} role="button" tabIndex={0} aria-pressed={on} aria-label={`${name} ${ports}, address ${d.address}, ${cutShort ? 'ports not loaded' : count(open.length, 'open port')}`} className="cursor-pointer"
               onClick={() => { onChoose(d.id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChoose(d.id); } }}>
               <rect data-node x="540" y={y(i) - 19} width="310" height="38" rx="8" className={on ? 'fill-accent-wash stroke-accent' : 'fill-sunken stroke-line'} strokeWidth={on ? 2 : 1} />
-              <text x="552" y={y(i) + 4} className="fill-ink font-medium">{name}</text>{' '}
+              <circle cx="556" cy={y(i)} r="4.5" strokeWidth="2" className={d.state === 'reachable' ? 'fill-accent stroke-accent' : 'fill-transparent stroke-control'} />
+              <text x="570" y={y(i) + 4} className="fill-ink font-medium">{name}</text>{' '}
               <text x="838" y={y(i) + 4} textAnchor="end" className="fill-soft font-mono text-[12px]">{ports}</text>
             </g>
           );

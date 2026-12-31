@@ -1,43 +1,53 @@
 @import 'tailwindcss' source('../');
 
-/* An instrument panel: quiet slate surfaces, one teal accent for what can be
-   acted on, and state colours that always come with a shape and a word. */
+/* A night watch: near-black surfaces, thin lines, one cyan for what can be acted
+   on and what answered, and state colours that always come with a shape and a
+   word. Dark comes first; light has the same roles. */
 :root {
-  color-scheme: light;
-  --c-page: #eef3f4;
-  --c-panel: #ffffff;
-  --c-sunken: #f4f7f8;
-  --c-line: #d3dde0;
-  --c-control: #738a92;
-  --c-ink: #10262e;
-  --c-soft: #47606a;
-  --c-accent: #0b5f70;
-  --c-accent-ink: #ffffff;
-  --c-accent-wash: #dcedf0;
-  --c-rail: #0c2831;
-  --c-rail-ink: #cfe2e7;
-  --c-rail-on: #17424f;
-  --c-good: #0aac23;
-  --c-warning: #fbb315;
-  --c-serious: #f18a59;
-  --c-critical: #dc3c3d;
-  --c-neutral: #8197a0;
-}
-:root[data-theme='dark'] {
   color-scheme: dark;
-  --c-page: #0a171c;
-  --c-panel: #11232a;
-  --c-sunken: #0d1c22;
-  --c-line: #24404a;
-  --c-control: #6b8791;
-  --c-ink: #e6f0f2;
-  --c-soft: #a3bac2;
-  --c-accent: #6fd3dd;
-  --c-accent-ink: #06222a;
-  --c-accent-wash: #163a45;
-  --c-rail: #071216;
-  --c-rail-ink: #b4cad1;
-  --c-rail-on: #14323c;
+  --c-page: #080d12;
+  --c-panel: #0f161d;
+  --c-sunken: #0b1117;
+  --c-track: #1c2731;
+  --c-line: #1f2b36;
+  --c-control: #5f7686;
+  --c-ink: #e6eef4;
+  --c-soft: #9aaebc;
+  --c-accent: #45cbe8;
+  --c-accent-ink: #04222b;
+  --c-accent-wash: #10303b;
+  --c-rail: #060a0e;
+  --c-rail-ink: #a9bcc8;
+  --c-rail-on: #11222c;
+  --c-rail-line: #1a2630;
+  --c-good: #35c46a;
+  --c-warning: #f5b83d;
+  --c-serious: #ff8a4c;
+  --c-critical: #f5555d;
+  --c-neutral: #7d93a2;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-page: #eff3f6;
+  --c-panel: #ffffff;
+  --c-sunken: #f5f8fa;
+  --c-track: #dfe7ed;
+  --c-line: #d3dde5;
+  --c-control: #71899a;
+  --c-ink: #0d1c27;
+  --c-soft: #475d6c;
+  --c-accent: #086583;
+  --c-accent-ink: #ffffff;
+  --c-accent-wash: #dbecf3;
+  --c-rail: #0b151d;
+  --c-rail-ink: #b4c6d1;
+  --c-rail-on: #162a36;
+  --c-rail-line: #1d2d39;
+  --c-good: #17994a;
+  --c-warning: #d99208;
+  --c-serious: #e2662a;
+  --c-critical: #d1343d;
+  --c-neutral: #738998;
 }
 
 @theme inline {
@@ -45,6 +55,7 @@
   --color-page: var(--c-page);
   --color-panel: var(--c-panel);
   --color-sunken: var(--c-sunken);
+  --color-track: var(--c-track);
   --color-line: var(--c-line);
   --color-control: var(--c-control);
   --color-ink: var(--c-ink);
@@ -55,6 +66,10 @@
   --color-rail: var(--c-rail);
   --color-rail-ink: var(--c-rail-ink);
   --color-rail-on: var(--c-rail-on);
+  --color-rail-line: var(--c-rail-line);
+  --color-signal: #45cbe8;
+  --color-signal-ink: #04222b;
+  --color-bright: #f0f8fc;
   --color-good: var(--c-good);
   --color-warning: var(--c-warning);
   --color-serious: var(--c-serious);
@@ -66,6 +81,9 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 5rem; /* the bar at the top must not cover what has the focus */
+  }
   body {
     @apply bg-page text-ink font-sans text-[15px] leading-normal antialiased;
   }
@@ -92,14 +110,29 @@
     outline-offset: 2px;
   }
   nav :focus-visible {
-    outline-color: #7fe3d4;
+    outline-color: var(--color-signal);
   }
   dialog::backdrop {
-    background: rgb(4 16 20 / 60%);
+    background: rgb(2 6 9 / 72%);
   }
   button:not(:disabled),
   summary {
     cursor: pointer;
+  }
+}
+
+@utility dots {
+  background-image: radial-gradient(var(--c-line) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* The one thing that moves by itself: a scan at work. */
+@utility working {
+  animation: working 1.6s ease-in-out infinite;
+}
+@keyframes working {
+  50% {
+    opacity: 0.45;
   }
 }
 

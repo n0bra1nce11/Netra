@@ -1,7 +1,9 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { hasKey, login, takeToken, watchSession } from '../api/client';
 import { messageOf } from '../api/hooks';
+import { Icon, type IconName } from '../components/icons';
 import { State } from '../components/states';
+import { Button } from '../components/ui';
 import { Applications } from '../pages/Applications';
 import { Changes } from '../pages/Changes';
 import { Devices } from '../pages/Devices';
@@ -15,10 +17,10 @@ import { Schedules } from '../pages/Schedules';
 import { Services } from '../pages/Services';
 import { Settings } from '../pages/Settings';
 import { Live, LiveProvider } from './live';
-import { applyTheme } from './theme';
+import { applyTheme, setTheme, useDark } from './theme';
 
 interface Entry {
-  id: string;
+  id: IconName;
   name: string;
   about: string;
   page: ComponentType;
@@ -61,9 +63,9 @@ const watchHash = (f: () => void) => {
 function Mark() {
   return (
     <svg aria-hidden="true" viewBox="0 0 32 32" className="size-8 shrink-0">
-      <path d="M3 16c4.5-6.5 8.5-9 13-9s8.5 2.5 13 9c-4.5 6.5-8.5 9-13 9S7.5 22.5 3 16Z" fill="none" stroke="#e6fbff" strokeWidth="2" />
-      <circle cx="16" cy="16" r="3.5" fill="#7fe3d4" />
-      <path d="M16 7v5M16 20v5M12 16H4.5M27.5 16H20" stroke="#7fe3d4" strokeWidth="1.5" />
+      <path d="M3 16c4.5-6.5 8.5-9 13-9s8.5 2.5 13 9c-4.5 6.5-8.5 9-13 9S7.5 22.5 3 16Z" fill="none" stroke="currentColor" strokeWidth="2" className="text-bright" />
+      <circle cx="16" cy="16" r="3.5" className="fill-signal" />
+      <path d="M16 7v5M16 20v5M12 16H4.5M27.5 16H20" className="stroke-signal" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -84,49 +86,65 @@ function Shell() {
       main.current?.querySelector('h1')?.focus();
     }
   }, [hash, title]);
+  const dark = useDark();
+  const group = pages.find((g) => g.items.some((p) => p.id === id))?.group;
+  const job = status?.jobs.find((j) => j.state === 'running');
   const running = status?.jobs.filter((j) => j.state === 'running' || j.state === 'queued').length ?? 0;
   const badge: Record<string, number | undefined> = { scans: running, changes: status?.open_changes, findings: status?.open_findings, schedules: status?.schedules_paused };
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[13.5rem_minmax(0,1fr)]">
-      <button type="button" onClick={() => { main.current?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded-lg focus:bg-panel focus:px-3 focus:py-2">Skip to content</button>
-      <header className="bg-rail text-rail-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col">
+    <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
+      <button type="button" onClick={() => { main.current?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded-md focus:bg-panel focus:px-3 focus:py-2">Skip to content</button>
+      <header className="border-rail-line bg-rail text-rail-ink md:sticky md:border-r md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 px-4 py-3.5">
           <Mark />
-          <span className="text-lg font-semibold tracking-tight text-[#e6fbff]">Netra</span>
-          <button type="button" aria-expanded={menu} aria-controls="menu" onClick={() => { setMenu(!menu); }} className="ml-auto min-h-9 rounded-lg border border-rail-ink px-3 text-sm md:hidden">Menu</button>
+          <span className="text-lg font-semibold tracking-tight text-bright">Netra</span>
+          <button type="button" aria-expanded={menu} aria-controls="menu" onClick={() => { setMenu(!menu); }} className="ml-auto min-h-9 rounded-md border border-rail-ink px-3 text-sm md:hidden">Menu</button>
         </div>
         <nav id="menu" aria-label="Pages" className={`${menu ? '' : 'hidden'} px-2 pb-4 md:block md:min-h-0 md:flex-1 md:overflow-y-auto`}>
           {pages.map((g, i) => (
-            <div key={i} className={i ? 'mt-3 border-t border-rail-on pt-2' : ''}>
-              {g.group && <p id={`nav-${i}`} className="px-2.5 pb-1 text-xs font-semibold tracking-wide">{g.group}</p>}
+            <div key={i} className={i ? 'mt-2.5 border-t border-rail-line pt-2.5' : ''}>
+              {g.group && <p id={`nav-${i}`} className="px-2.5 pb-1 text-xs font-semibold text-signal">{g.group}</p>}
               <ul aria-labelledby={g.group && `nav-${i}`}>
                 {g.items.map(({ id: p, name, about }) => (
                   // The link covers its description too, but is named by its own text alone.
-                  <li key={p} className="relative rounded-lg px-2.5 py-1 hover:bg-rail-on has-[a[aria-current=page]]:bg-rail-on">
+                  <li key={p} className="relative flex gap-2.5 rounded-md px-2.5 py-1.5 transition-colors hover:bg-rail-on has-[a[aria-current=page]]:bg-rail-on has-[a[aria-current=page]]:text-bright">
+                    <Icon name={p} className="mt-px size-4.5" />
+                    <div className="min-w-0 flex-1">
                     <a href={'#/' + p} aria-describedby={`nav-${p}-about`} aria-current={p === id ? 'page' : undefined} onClick={() => { setMenu(false); }}
-                      className="flex items-center justify-between gap-2 text-sm leading-tight outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#7fe3d4] aria-[current=page]:font-semibold aria-[current=page]:text-[#e6fbff]">
+                      className="flex items-center justify-between gap-2 text-sm leading-tight outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-signal aria-[current=page]:font-semibold aria-[current=page]:text-bright">
                       {name}{' '}
-                      {badge[p] ? <span className="rounded-full bg-[#7fe3d4] px-1.5 text-xs font-semibold text-[#06222a] tabular-nums">{badge[p]}</span> : null}
+                      {badge[p] ? <span className="rounded-full bg-signal px-1.5 text-xs font-semibold text-signal-ink tabular-nums">{badge[p]}</span> : null}
                     </a>
-                    <p id={`nav-${p}-about`} className="text-xs">{about}</p>
+                    <p id={`nav-${p}-about`} className="text-xs text-rail-ink">{about}</p>
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
         </nav>
-        <p className={`${menu ? '' : 'hidden'} border-t border-rail-on px-4 py-3 text-xs md:block`}>
+        <p className={`${menu ? '' : 'hidden'} border-t border-rail-line px-4 py-3 text-xs md:block`}>
           {status ? <State look={status.monitoring ? 'good' : 'open'}>{status.monitoring ? 'Schedules are on' : 'Schedules are off'}</State> : 'Connecting'}
         </p>
       </header>
-      <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 px-4 py-6 outline-none md:px-8">
+      <div className="min-w-0">
+      <section aria-label="Shortcuts" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2 md:sticky md:top-0 md:z-10 md:px-8">
+        <p className="text-sm text-soft">{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-medium text-ink">{title}</span></p>
+        <div className="flex items-center gap-2">
+          {job && <a href="#/scans" className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-ink hover:bg-accent-wash"><span aria-hidden="true" className="working size-2 rounded-full bg-accent" />Scanning, <span className="mono">{job.planned ? Math.round((job.attempted / job.planned) * 100) : 0}%</span></a>}
+          <Button aria-label={dark ? 'Use light colours' : 'Use dark colours'} title={dark ? 'Use light colours' : 'Use dark colours'} className="w-9 px-0!" onClick={() => { setTheme(dark ? 'light' : 'dark'); }}><Icon name={dark ? 'light' : 'dark'} /></Button>
+          {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
+        </div>
+      </section>
+      <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-6 outline-none md:px-8">
         {offline && (
-          <p role="status" className="mb-4 rounded-lg border border-warning bg-panel px-3 py-2 text-sm">
+          <p role="status" className="mb-4 rounded-md border border-warning bg-panel px-3 py-2 text-sm">
             Netra does not answer, so what you see may be old. If it was stopped, start it with <code>netra open</code>.
           </p>
         )}
         <Page key={hash} />
       </main>
+      </div>
     </div>
   );
 }
@@ -136,10 +154,10 @@ function Closed({ message }: { message: string | undefined }) {
     <main className="grid min-h-dvh place-items-center bg-rail p-6 text-rail-ink">
       <div className="max-w-md">
         <Mark />
-        <h1 className="mt-4 text-[#e6fbff]">Open the dashboard from a terminal</h1>
-        {message && <p role="alert" className="mt-3 rounded-lg border border-rail-ink px-3 py-2 text-sm">{message}</p>}
+        <h1 className="mt-4 text-bright">Open the dashboard from a terminal</h1>
+        {message && <p role="alert" className="mt-3 rounded-md border border-rail-ink px-3 py-2 text-sm">{message}</p>}
         <p className="mt-3">This page needs a session, so that other programs and websites cannot read your network data. Run this command and it opens a new page:</p>
-        <p className="mt-3 rounded-lg bg-rail-on px-3 py-2 text-[#e6fbff]"><code>netra open</code></p>
+        <p className="mt-3 rounded-md bg-rail-on px-3 py-2 text-bright"><code>netra open</code></p>
       </div>
     </main>
   );

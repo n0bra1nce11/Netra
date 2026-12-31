@@ -72,6 +72,21 @@ type Finding struct {
 	Stale bool `json:"stale,omitempty"`
 }
 
+// Summary counts what is current on all networks: open services by name, the
+// most common first, and findings that still hold by level.
+type Summary struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Services      []NameCount          `json:"services"`
+	Levels        map[FindingLevel]int `json:"levels"`
+}
+
+// NameCount is a name and how often it occurs. The name is empty for services
+// that were not identified.
+type NameCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
 // Report is an export of selected runs.
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`

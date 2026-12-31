@@ -70,7 +70,7 @@ function EndpointDetails({ endpoint: e, links, onClose, onChanged }: { endpoint:
   const c = e.web.certificate;
   const act = useAction();
   return (
-    <Dialog wide title="Web endpoint" onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 text-sm font-medium text-accent-ink">Open in a new tab</a>}</>}>
+    <Dialog wide title="Web endpoint" onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex min-h-9 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-ink">Open in a new tab</a>}</>}>
       <p className="mono text-lg break-all">{e.url}</p>
       {url && <Notice>This opens a page of your network in your browser. Netra saw it at {when(e.last_seen)}; what is there now can be different.</Notice>}
       {!url && <Notice>This address does not match what was observed, so it cannot be opened from here.</Notice>}
@@ -80,7 +80,7 @@ function EndpointDetails({ endpoint: e, links, onClose, onChanged }: { endpoint:
         ['Device', <DeviceLink address={e.address} network={e.network_id}>{e.address}</DeviceLink>], ['First seen', when(e.first_seen)], ['Last seen', when(e.last_seen)],
       ]} />
       {links[e.id]?.map((l) => (
-        <div key={l.app.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-sm">
+        <div key={l.app.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
           <span>Part of <strong>{l.app.name}</strong>{l.environment && `, ${l.environment}`}</span>
           <span className="flex gap-2">
             {l.stale && <Button disabled={act.busy} onClick={() => void act.run(async () => { await send('PUT', `/applications/${encodeURIComponent(l.app.id)}/links/${encodeURIComponent(e.id)}`, { environment: l.environment }); onChanged(); })}>Still belongs there</Button>}

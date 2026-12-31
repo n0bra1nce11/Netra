@@ -7,7 +7,7 @@ const dark = () => typeof matchMedia === 'function' && matchMedia('(prefers-colo
 
 function read(): Theme {
   const t = localStorage.getItem(name);
-  return t === 'light' || t === 'dark' ? t : 'system';
+  return t === 'light' || t === 'system' ? t : 'dark'; // a console is dark until told otherwise
 }
 
 export function applyTheme() {
@@ -27,3 +27,9 @@ export function useTheme() {
     return () => listeners.delete(f);
   }, read);
 }
+
+/** What is on the screen now, whatever chose it. */
+export const useDark = () => {
+  useTheme();
+  return document.documentElement.dataset['theme'] !== 'light';
+};

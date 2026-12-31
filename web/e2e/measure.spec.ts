@@ -21,6 +21,7 @@ test('time the dashboard', async ({ page }) => {
         if (name === 'overview') await expect(page.getByRole('link', { name: /^Devices 254/ })).toBeVisible();
         times.push(performance.now() - start);
       }
+      if (process.env['NETRA_SHOTS']) await page.screenshot({ path: `${process.env['NETRA_SHOTS']}/${name}-full.png`, fullPage: true });
       times.sort((a, b) => a - b);
       process.stdout.write(`MEASURED | ${name} page, from navigation to its data on screen | median ${(times[5] ?? 0).toFixed(0)} ms, slowest ${(times[9] ?? 0).toFixed(0)} ms of 10 |\n`);
     }

@@ -599,3 +599,24 @@ func TestFindingsOfOneRun(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryCountsEverythingThatIsCurrent(t *testing.T) {
+	l := newLab(t)
+	s := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(s.Close)
+	for _, a := range []string{"10.77.0.5:18080", "10.77.0.6:18080", "10.77.0.6:18081"} {
+		l.net.Serve(a, s.Listener.Addr().String())
+	}
+	a := l.approve(t, []string{"10.77.0.5", "10.77.0.6"}, 18080, 18081)
+	l.scan(t, a)
+	got, err := l.Store.Summary(t.Context())
+	if err != nil || len(got.Services) != 1 || got.Services[0].Name != "http" || got.Services[0].Count != 3 || got.Levels[model.LevelInfo] != 3 {
+		t.Fatalf("after the first scan: %+v, %v", got, err)
+	}
+	l.net.Close("10.77.0.6:18081") // no longer open, and its finding no longer holds
+	l.scan(t, a)
+	got, err = l.Store.Summary(t.Context())
+	if err != nil || len(got.Services) != 1 || got.Services[0].Count != 2 || got.Levels[model.LevelInfo] != 2 {
+		t.Fatalf("after a service closed: %+v, %v", got, err)
+	}
+}

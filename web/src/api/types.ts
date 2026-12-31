@@ -336,6 +336,11 @@ export interface Network {
   last_run_at: string;
 }
 
+export interface Summary {
+  services: { name: string; count: number }[];
+  levels: Partial<Record<Level, number>>;
+}
+
 export interface TopologyNetwork {
   id: string;
   name?: string;

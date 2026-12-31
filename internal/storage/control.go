@@ -164,6 +164,34 @@ func (s *Store) Unacknowledged(ctx context.Context) (changes, findings int, err 
 	return changes, findings, err
 }
 
+// Summary counts what is current.
+func (s *Store) Summary(ctx context.Context) (model.Summary, error) {
+	out := model.Summary{SchemaVersion: model.SchemaVersion, Services: []model.NameCount{}, Levels: map[model.FindingLevel]int{}}
+	each := func(query string, f func(name string, n int)) error {
+		rows, err := s.db.QueryContext(ctx, query)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			var n int
+			if err := rows.Scan(&name, &n); err != nil {
+				return err
+			}
+			f(name, n)
+		}
+		return rows.Err()
+	}
+	if err := each("SELECT coalesce(doc ->> '$.hint.name', '') AS name, count(*) AS n FROM services WHERE doc ->> '$.state' = 'open' GROUP BY name ORDER BY n DESC, name",
+		func(name string, n int) { out.Services = append(out.Services, model.NameCount{Name: name, Count: n}) }); err != nil {
+		return out, err
+	}
+	err := each("SELECT doc ->> '$.level', count(*) FROM findings WHERE stale = 0 GROUP BY 1",
+		func(name string, n int) { out.Levels[model.FindingLevel(name)] = n })
+	return out, err
+}
+
 // Acknowledge marks a change or a finding as seen.
 func (s *Store) Acknowledge(ctx context.Context, kind, id string) error {
 	query := map[string]string{

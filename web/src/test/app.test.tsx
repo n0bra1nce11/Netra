@@ -277,6 +277,7 @@ const finding = { id: 'f1', network_id: 'n', rule: 'plaintext-http', rule_revisi
 const everything = {
   ...scans, ...registry,
   'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) }, 'GET /runs': { body: page([run]) }, 'GET /changes': { body: page([change]) }, 'GET /findings': { body: page([finding]) },
+  'GET /summary': { body: { services: [{ name: 'redis', count: 1 }], levels: { info: 1 } } },
   'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /doctor': { body: { checks: [{ name: 'storage', ok: true, detail: 'fine' }] } },
   'GET /settings': { body: { version: { version: '1.0.0', commit: 'abc', go: 'go1', platform: 'linux/amd64' }, state_dir: '/x', port: 9878, budget: plan.budget, min_interval_ns: 9e11, adapter: { tool: 'nmap', installed: false, reason: 'import only' }, restart: true, saved: [{ name: 'attempts_per_second', value: '20', default: '20' }, { name: 'run_timeout', value: '10m', default: '10m' }] } },
   'GET /topology': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [service], endpoints: [endpoint], total_devices: 1 }] } },
@@ -425,4 +426,35 @@ test('a scan that ended early or was the first does not claim that nothing chang
   const box = await screen.findByRole('status', { name: 'Scan ended early' });
   expect(await within(box).findByText(/no earlier scan to compare with/)).toBeTruthy();
   expect(within(box).queryByText(/0 changes/)).toBeNull();
+});
+
+test('it is dark until another theme is chosen, and the choice stays', async () => {
+  fakeServer(everything);
+  open('/overview');
+  await screen.findByRole('navigation');
+  expect(document.documentElement.dataset['theme']).toBe('dark');
+  await userEvent.click(screen.getByRole('button', { name: 'Use light colours' }));
+  expect(document.documentElement.dataset['theme']).toBe('light');
+  expect(localStorage.getItem('netra-theme')).toBe('light');
+  expect(screen.getByRole('button', { name: 'Use dark colours' })).toBeTruthy();
+});
+
+test('the overview shows the counts of the whole database, in order', async () => {
+  fakeServer({ ...everything, 'GET /summary': { body: { services: [{ name: 'http', count: 1200 }, { name: '', count: 3 }], levels: { attention: 1, info: 4 } } } });
+  open('/overview');
+  const levels = await screen.findByRole('list', { name: 'Findings by level' });
+  expect(within(levels).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Needs attention1', 'Worth a look0', 'For information4']);
+  const services = screen.getByRole('list', { name: 'Open services by name' });
+  expect(within(services).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['http1200', 'Not identified3']);
+});
+
+test('the address map tells what answered from what did not, in words too', async () => {
+  const d = (id: string, address: string, state: string, more = {}) => ({ ...device, id, address, state, ...more });
+  fakeServer({ ...everything, 'GET /devices': { body: page([d('1', '10.0.0.5', 'reachable'), d('2', '10.0.0.9', 'unresponsive'), d('3', '10.0.0.9', 'reachable', { superseded: true }), d('4', '10.0.1.7', 'reachable', { network_id: 'm' })]) },
+    'GET /networks': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: '2026-01-02T00:00:00Z' }, { id: 'm', identity: plan.network, last_run_at: '2026-01-01T00:00:00Z' }] } } });
+  open('/overview');
+  expect(await screen.findByText('1 answered, 1 without a current answer')).toBeTruthy(); // the network scanned last
+  expect(document.querySelector('a[title^="10.0.0.5"]')?.getAttribute('href')).toBe('#/devices?at=10.0.0.5&network=n');
+  await userEvent.selectOptions(screen.getByLabelText('Address range'), 'm 10.0.1');
+  expect(await screen.findByText('1 answered')).toBeTruthy();
 });

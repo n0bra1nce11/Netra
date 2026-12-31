@@ -1,8 +1,9 @@
 import { useContext, useState } from 'react';
 import { query, send } from '../api/client';
 import { useAction, useApi } from '../api/hooks';
-import type { Finding, Page } from '../api/types';
+import type { Finding, Page, Summary } from '../api/types';
 import { Live } from '../app/live';
+import { Levels } from '../components/charts';
 import { when, where } from '../components/format';
 import { DeviceLink, exactly, Narrowed, PageLink, useNarrow } from '../components/links';
 import { confidence, LevelMark, State } from '../components/states';
@@ -10,7 +11,7 @@ import { Button, Empty, Facts, Heading, Listing, Notice, Panel, Problem, Search 
 
 function Item({ f, onSeen, busy }: { f: Finding; onSeen: () => void; busy: boolean }) {
   return (
-    <li className="px-4 py-4">
+    <li className={`border-l-4 px-4 py-4 ${f.stale ? 'border-l-line' : { attention: 'border-l-serious', review: 'border-l-warning', info: 'border-l-neutral' }[f.level]}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[15px]">{f.title}</h2>
@@ -35,6 +36,8 @@ export function Findings() {
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const list = useApi<Page<Finding>>(query('/findings', { search: exactly(narrow.at, '\n') ?? search, network: narrow.network, run: narrow.run, offset, limit: 50 }));
+  const whole = !narrow.at && !narrow.network && !narrow.run && !search;
+  const summary = useApi<Summary>('/summary');
   const act = useAction();
   const { refresh } = useContext(Live);
   return (
@@ -43,6 +46,7 @@ export function Findings() {
       <Narrowed page="findings" by={narrow} />
       <div className="space-y-5">
         <Notice>A finding is not a vulnerability, and an empty list does not mean that a network is secure. There is no overall score.</Notice>
+        {whole && summary.data && (list.data?.total ?? 0) > 0 && <Panel title="By level"><div className="px-4 py-4"><Levels summary={summary.data} /></div></Panel>}
         <Problem text={act.error} />
         <Panel>
           <Listing list={list} onMove={setOffset} empty={<Empty title={search ? 'Nothing matches' : 'No findings'}>{search || narrow.at || narrow.run ? undefined : 'Findings appear here when a scan observes something its rules point at.'}</Empty>}>

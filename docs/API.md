@@ -66,6 +66,7 @@ All are below `/api/v1`.
 | `GET /devices`, `PUT /devices/{id}` | devices; label and review mark |
 | `GET /services`, `PUT /services/{id}` | services; review mark |
 | `GET /endpoints`, `GET /topology` | web endpoints; the logical picture |
+| `GET /summary` | open services counted by name, current findings by level |
 | `GET /applications`, `POST /applications` | your directory |
 | `GET /applications/{id}`, `PUT /applications/{id}`, `DELETE /applications/{id}` | one application |
 | `PUT /applications/{id}/links/{endpoint}`, `DELETE /applications/{id}/links/{endpoint}` | its endpoints |
