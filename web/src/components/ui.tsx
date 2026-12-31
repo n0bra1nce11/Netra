@@ -13,7 +13,7 @@ export function Button({ tone = 'plain', className = '', ...p }: ComponentProps<
   return (
     <button
       type="button"
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
       {...p}
     />
   );
@@ -22,11 +22,11 @@ export function Button({ tone = 'plain', className = '', ...p }: ComponentProps<
 export function Panel({ title, actions, note, children }: { title?: string; actions?: ReactNode; note?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={title ? id : undefined} className="min-w-0 overflow-hidden rounded-lg border border-line bg-panel">
+    <section aria-labelledby={title ? id : undefined} className="min-w-0 overflow-hidden border border-line bg-panel">
       {(title ?? actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-sunken px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line px-4 py-2.5">
           <div className="min-w-0">
-            {title && <h2 id={id} className="break-words">{title}</h2>}
+            {title && <h2 id={id} className="break-words"><span aria-hidden="true" className="text-accent">$ </span>{title}</h2>}
             {note && <p className="text-sm text-soft">{note}</p>}
           </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -41,7 +41,7 @@ export function Heading({ title, children, actions }: { title: string; children?
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="max-w-2xl">
-        <h1 tabIndex={-1} className="outline-none">{title}</h1>
+        <h1 tabIndex={-1} className="outline-none"><span aria-hidden="true" className="font-normal text-soft">netra:~/</span>{title}</h1>
         {children && <p className="mt-1 text-soft">{children}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -52,7 +52,7 @@ export function Heading({ title, children, actions }: { title: string; children?
 export function Problem({ text }: { text: string | undefined }) {
   if (!text) return null;
   return (
-    <div role="alert" className="flex gap-3 rounded-md border border-critical bg-panel px-3 py-2 text-sm">
+    <div role="alert" className="flex gap-3 border border-critical bg-panel px-3 py-2 text-sm">
       <span aria-hidden="true" className="mt-1 size-2.5 shrink-0 rotate-45 bg-critical" />
       <span className="min-w-0 break-words">{text}</span>
     </div>
@@ -60,7 +60,7 @@ export function Problem({ text }: { text: string | undefined }) {
 }
 
 export function Notice({ children }: { children: ReactNode }) {
-  return <div className="rounded-md border border-line border-l-4 border-l-accent bg-sunken px-3 py-2 text-sm">{children}</div>;
+  return <div className=" border border-line border-l-4 border-l-accent bg-sunken px-3 py-2 text-sm">{children}</div>;
 }
 
 export function Loading() {
@@ -80,7 +80,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
-const control = 'w-full min-h-9 rounded-md border border-control bg-panel px-2.5 py-1.5 text-sm text-ink placeholder:text-soft disabled:opacity-60';
+const control = 'w-full min-h-9  border border-control bg-panel px-2.5 py-1.5 text-sm text-ink placeholder:text-soft disabled:opacity-60';
 
 function Field({ label, hint, children }: { label: string; hint?: string | undefined; children: (id: string, hintId: string | undefined) => ReactNode }) {
   const id = useId();
@@ -143,10 +143,10 @@ export function Dialog({ title, onClose, children, footer, wide = false }: { tit
         e.preventDefault();
         onClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-line bg-panel p-0 text-ink open:flex ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden border border-line bg-panel p-0 text-ink open:flex ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
     >
       <div className="border-b border-line px-5 py-3.5">
-        <h2 id={id} className="text-lg break-words">{title}</h2>
+        <h2 id={id} className="text-lg break-words"><span aria-hidden="true" className="text-accent">$ </span>{title}</h2>
       </div>
       <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-sunken px-5 py-3">{footer ?? <Button onClick={onClose}>Close</Button>}</div>
@@ -235,6 +235,6 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
 export function Search({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   return (
     <input type="search" aria-label={label} placeholder={label} value={value} maxLength={200} onChange={(e) => { onChange(e.target.value); }}
-      className="min-h-9 w-full rounded-md border border-control bg-panel px-3 py-1.5 text-sm placeholder:text-soft sm:w-72" />
+      className="min-h-9 w-full border border-control bg-panel px-3 py-1.5 text-sm placeholder:text-soft sm:w-[21rem]" />
   );
 }

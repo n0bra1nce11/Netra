@@ -4,18 +4,16 @@ import type { Change, Device, Endpoint, Finding, Network, Page, Run, Service, Su
 import { Live } from '../app/live';
 import { AddressMap, Levels, Meter, Ranking } from '../components/charts';
 import { count, when, where } from '../components/format';
-import { Icon, type IconName } from '../components/icons';
 import { Jobs } from '../components/Jobs';
 import { DeviceLink, PageLink } from '../components/links';
 import { Kind, LevelMark, RunState } from '../components/states';
 import { Empty, Heading, Loading, Panel, Problem } from '../components/ui';
 
-function Figure({ name, icon, value, href, note }: { name: string; icon: IconName; value: number | undefined; href: string; note: string }) {
+function Figure({ name, value, href, note }: { name: string; value: number | undefined; href: string; note: string }) {
   return (
-    <a href={href} className="relative block bg-panel px-4 py-3.5 transition-colors hover:bg-accent-wash">
-      <Icon name={icon} className="absolute top-3.5 right-4 size-5 text-accent" />
-      <span className="block pr-7 text-sm text-soft">{name}</span>
-      <span className="block py-0.5 font-mono text-3xl font-semibold tabular-nums">{value ?? '–'}</span>
+    <a href={href} className="block bg-panel px-4 py-3.5 transition-colors hover:bg-accent-wash">
+      <span className="block text-sm text-soft">{name}</span>
+      <span className="block py-0.5 text-3xl font-semibold tabular-nums">{value ?? '–'}</span>
       <span className="block text-xs text-soft">{note}</span>
     </a>
   );
@@ -49,7 +47,7 @@ export function Overview() {
               ['Look at what answered', 'Name devices, assign web endpoints to applications, and set a baseline to notice changes.'],
             ].map(([t, d], i) => (
               <li key={t} className="flex gap-4 px-4 py-4">
-                <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-wash font-mono text-sm font-semibold">{i + 1}</span>
+                <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center border border-accent text-accent text-sm font-semibold">{i + 1}</span>
                 <span><span className="block font-medium">{t}</span><span className="block text-sm text-soft">{d}</span></span>
               </li>
             ))}
@@ -65,11 +63,11 @@ export function Overview() {
       <div className="space-y-5">
         <Problem text={devices.error ?? services.error ?? endpoints.error ?? runs.error} />
         <Jobs />
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
-          <Figure name="Devices" icon="devices" value={devices.data?.total} href="#/devices" note="recorded, on all networks" />
-          <Figure name="Services" icon="services" value={services.data?.total} href="#/services" note="ports that were open once" />
-          <Figure name="Web endpoints" icon="applications" value={endpoints.data?.total} href="#/applications" note="pages that answered" />
-          <Figure name="To review" icon="findings" value={status ? status.open_findings + status.open_changes : undefined} href="#/findings" note={status ? `${count(status.open_findings, 'finding')}, ${count(status.open_changes, 'change')}` : ''} />
+        <div className="grid grid-cols-2 gap-px overflow-hidden border border-line bg-line lg:grid-cols-4">
+          <Figure name="Devices" value={devices.data?.total} href="#/devices" note="recorded, on all networks" />
+          <Figure name="Services" value={services.data?.total} href="#/services" note="ports that were open once" />
+          <Figure name="Web endpoints" value={endpoints.data?.total} href="#/applications" note="pages that answered" />
+          <Figure name="To review" value={status ? status.open_findings + status.open_changes : undefined} href="#/findings" note={status ? `${count(status.open_findings, 'finding')}, ${count(status.open_changes, 'change')}` : ''} />
         </div>
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <div className="min-w-0 space-y-5">

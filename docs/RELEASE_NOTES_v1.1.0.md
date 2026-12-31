@@ -4,12 +4,13 @@ removed. The command line, your data and the safety checks are the same as in
 
 ## What is new
 
-- A new look made for keeping watch: dark at first, with a light theme one click
-  away, icons, and a bar at the top that shows a scan at work
+- A new look in the manner of a terminal: monospaced, square and compact. It is
+  dark at first, with a light theme one click away, and a bar at the top shows a
+  scan at work
 - The overview has a map of the addresses that answered, findings by level, the
   most common open services and how complete each scan was
 - The menu is grouped by what you want to do: Scan, My network and Review. Each
-  page has a short description, and findings and changes you have not seen are
+  page has a short description on hover, and findings and changes you have not seen are
   counted beside their names
 - History is now two pages: Past scans, and Changes. Monitoring is called
   Scheduled scans, Topology is Network map and Exposure is Findings. Former

@@ -60,7 +60,7 @@ export function Schedules() {
       <Heading title="Scheduled scans" actions={<Button onClick={() => { setEditing({}); }}>Add a schedule</Button>}>Repeat approved scans and notice changes while Netra runs.</Heading>
       <Jobs />
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-panel px-4 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-panel px-4 py-4">
           <div>
             <p className="font-medium"><State look={on ? 'good' : 'open'}>{on ? 'Schedules are running' : 'Schedules are not running'}</State></p>
             <p className="mt-0.5 max-w-xl text-sm text-soft">{on ? `Since ${when(status?.monitoring_since)}. You can close this page. It goes on until you stop it or this computer shuts off, on most systems also after you log out.` : 'Nothing is scanned by itself. Netra never starts on login.'}</p>
@@ -86,7 +86,7 @@ export function Schedules() {
         {events.data?.events.length ? (
           <Panel title="What happened">
             <ul className="max-h-80 divide-y divide-line overflow-y-auto" tabIndex={0} aria-label="What happened">
-              {events.data.events.map((e, i) => <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm"><span className="w-44 text-soft">{when(e.at)}</span><span className="font-medium">{names.get(e.schedule_id) ?? 'Deleted schedule'}</span><span>{e.event}</span>{e.detail && <span className="text-soft">{e.detail}</span>}</li>)}
+              {events.data.events.map((e, i) => <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm"><span className="w-52 text-soft">{when(e.at)}</span><span className="font-medium">{names.get(e.schedule_id) ?? 'Deleted schedule'}</span><span>{e.event}</span>{e.detail && <span className="text-soft">{e.detail}</span>}</li>)}
             </ul>
           </Panel>
         ) : null}

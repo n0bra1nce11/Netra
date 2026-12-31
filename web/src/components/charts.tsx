@@ -8,8 +8,8 @@ import { Empty } from './ui';
 /** A share of a whole. The words beside it say the same. */
 export function Meter({ part, whole }: { part: number; whole: number }) {
   return (
-    <span aria-hidden="true" className="block h-1.5 w-full overflow-hidden rounded-full bg-track">
-      <span className="block h-full rounded-full bg-accent" style={{ width: `${whole ? Math.min(100, (part / whole) * 100) : 0}%` }} />
+    <span aria-hidden="true" className="segments block h-2.5 w-full overflow-hidden bg-track">
+      <span className="block h-full bg-accent" style={{ width: `${whole ? Math.min(100, (part / whole) * 100) : 0}%` }} />
     </span>
   );
 }
@@ -22,7 +22,7 @@ export function Levels({ summary }: { summary: Summary }) {
   const any = levels.some(([l]) => of(l) > 0);
   return (
     <div>
-      <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-sm bg-panel">
+      <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden bg-panel">
         {any ? levels.map(([l, colour]) => of(l) > 0 && <span key={l} className={`min-w-1.5 ${colour}`} style={{ flexGrow: of(l), flexBasis: 0 }} />) : <span className="grow bg-track" />}
       </div>
       <ul aria-label="Findings by level" className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
@@ -77,7 +77,7 @@ export function AddressMap({ devices: p, networks }: { devices: Page<Device>; ne
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <p className="font-medium">{[up && `${up} answered`, here.length > up && `${here.length - up} without a current answer`].filter(Boolean).join(', ')}</p>
         {keys.length > 1 ? (
-          <select aria-label="Address range" value={key} onChange={(e) => { setPicked(e.target.value); }} className="mono min-h-9 max-w-full rounded-md border border-control bg-panel px-2 text-sm">
+          <select aria-label="Address range" value={key} onChange={(e) => { setPicked(e.target.value); }} className="mono min-h-9 max-w-full border border-control bg-panel px-2 text-sm">
             {keys.map((k) => <option key={k} value={k}>{nameOf(k)}</option>)}
           </select>
         ) : <span className="mono text-soft">{nameOf(key)}</span>}
@@ -85,15 +85,15 @@ export function AddressMap({ devices: p, networks }: { devices: Page<Device>; ne
       <div aria-hidden="true" className="grid grid-cols-16 gap-1 sm:grid-cols-32 sm:gap-[3px]">
         {Array.from({ length: 256 }, (_, i) => {
           const d = at.get(i);
-          const look = 'block aspect-square rounded-[3px]';
+          const look = 'block aspect-square ';
           return d ? <a key={i} tabIndex={-1} href={to('devices', { at: d.address, network: d.network_id })} title={`${d.address}${d.label ? `, ${d.label}` : ''}: ${answered(d) ? 'answered' : 'no current answer'}`} className={`${look} hover:outline-2 hover:outline-offset-1 hover:outline-ink ${answered(d) ? 'bg-accent' : 'border-2 border-accent'}`} />
             : <span key={i} title={`${base}.${i}: nothing recorded`} className={`${look} bg-track`} />;
         })}
       </div>
       <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-soft">
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded-[3px] bg-accent" />Answered</span>
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded-[3px] border-2 border-accent" />No current answer</span>
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 rounded-[3px] bg-track" />Nothing recorded, which does not mean unused</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 bg-accent" />Answered</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 border-2 border-accent" />No current answer</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-3 bg-track" />Nothing recorded, which does not mean unused</span>
       </p>
       {p.total > p.items.length && <p className="mt-3 text-xs text-soft">Drawn from the first {p.items.length} of {p.total} devices.</p>}
     </div>

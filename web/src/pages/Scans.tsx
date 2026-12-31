@@ -75,7 +75,7 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
         ['Host names', plan.hostnames?.map((h) => `${h.name} at ${h.address}`).join(', ')],
         ['Routed', plan.routed ? 'Some addresses are behind a gateway' : undefined],
       ]} />
-      <details className="rounded-md border border-line px-3 py-2 text-sm">
+      <details className=" border border-line px-3 py-2 text-sm">
         <summary className="font-medium">Every address{plan.excluded?.length ? ` and ${plan.excluded.length} left out` : ''}</summary>
         <p className="mono mt-2 max-h-40 overflow-y-auto" tabIndex={0} role="region" aria-label="Addresses">{plan.targets.map((t) => t.address).join(', ')}</p>
         {plan.excluded?.length ? <ul className="mt-2 max-h-32 overflow-y-auto text-soft">{plan.excluded.map((x) => <li key={x.address}><span className="mono">{x.address}</span>: {x.reason}</li>)}</ul> : null}
@@ -86,7 +86,7 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
         </Select>
         <Input label="Reference" hint="Optional, such as a ticket" maxLength={200} value={reference} onChange={(x) => { setReference(x.target.value); }} />
       </div>
-      <div className="rounded-md border border-line bg-sunken px-3 py-3">
+      <div className=" border border-line bg-sunken px-3 py-3">
         <Check checked={agreed} onChange={(x) => { setAgreed(x.target.checked); }} label="I am authorised to scan these addresses" hint="Netra records this statement. It cannot check it." />
       </div>
       <Problem text={act.error} />
@@ -131,7 +131,7 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
         </Select>
         <Input label="Scope name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} hint="Scans with the same name and profile are compared with each other." />
       </div>
-      <details className="rounded-md border border-line px-3 py-2">
+      <details className=" border border-line px-3 py-2">
         <summary className="text-sm font-medium">Ports, exclusions and host names</summary>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <Input label="Own ports" value={custom} onChange={(e) => { setCustom(e.target.value); }} placeholder="80, 8000-8010" hint="Replaces the ports of the profile." />
@@ -195,7 +195,7 @@ export function Scans() {
         <Panel title="How a scan works">
           <ol className="space-y-4 px-4 py-4 text-sm">
             {[['Choose', 'You name the interface and the private addresses.'], ['Preview', 'You read every address, port and limit. Nothing is sent.'], ['Approve', 'You state that you are authorised. Only then does Netra connect.'], ['Review', 'You see what answered, what changed and what to check.']].map(([t, d], i) => (
-              <li key={t} className="flex gap-3"><span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border border-accent font-mono text-xs font-semibold text-accent">{i + 1}</span><span><span className="block font-medium">{t}</span><span className="block text-soft">{d}</span></span></li>
+              <li key={t} className="flex gap-3"><span aria-hidden="true" className="grid size-6 shrink-0 place-items-center border border-accent text-xs font-semibold text-accent">{i + 1}</span><span><span className="block font-medium">{t}</span><span className="block text-soft">{d}</span></span></li>
             ))}
           </ol>
         </Panel>

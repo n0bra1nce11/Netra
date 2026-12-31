@@ -30,12 +30,12 @@ function RunDetails({ id, onClose }: { id: string; onClose: () => void }) {
             ['Error', r.error], ['Scan', <span className="mono">{r.id}</span>],
           ]} />
           <div><h3 className="mb-1">Addresses</h3>
-            <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm" tabIndex={0} aria-label="Addresses">
+            <ul className="max-h-56 divide-y divide-line overflow-y-auto border border-line text-sm" tabIndex={0} aria-label="Addresses">
               {c.targets?.map((t) => <li key={t.address} className="flex flex-wrap items-baseline gap-x-4 px-3 py-1.5"><span className="w-32"><DeviceLink address={t.host_state === 'reachable' ? t.address : ''} network={r.source === 'native' ? r.network_id : undefined}>{t.address}</DeviceLink></span><Host state={t.host_state} /><span className="text-soft">{[t.open?.length && `open ${t.open.join(', ')}`, t.closed?.length && `${t.closed.length} refused`, t.no_response?.length && `${t.no_response.length} without an answer`, t.untested?.length && `${t.untested.length} untried`, t.errors?.length && `${t.errors.length} failed here`].filter(Boolean).join('; ')}</span></li>)}
             </ul>
           </div>
           <div><h3 className="mb-1">Evidence</h3>
-            <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-md border border-line text-sm" tabIndex={0} aria-label="Evidence">
+            <ul className="max-h-72 divide-y divide-line overflow-y-auto border border-line text-sm" tabIndex={0} aria-label="Evidence">
               {shown.map((o) => <li key={o.id} className="px-3 py-1.5"><span className="mono">{where({ address: o.address, port: o.port ?? 0, hostname: o.hostname ?? '' })}</span> {o.web ? `${o.web.scheme} ${o.web.status} ${o.web.title ?? ''}` : o.service ? [o.service.name, o.service.product, o.service.version].filter(Boolean).join(' ') : ''}<span className="block text-xs text-soft">{confidence(o.service?.confidence ?? o.evidence.confidence)} by {o.evidence.method}, {when(o.evidence.observed_at)}{o.evidence.redacted ? ', parts removed before storage' : ''}{o.evidence.note ? `, ${o.evidence.note}` : ''}</span></li>)}
               {!shown.length && <li className="px-3 py-2 text-soft">{obs.loading ? 'Loading' : 'Nothing answered.'}</li>}
             </ul>
@@ -96,7 +96,7 @@ export function Runs() {
   return (
     <>
       <Heading title="Past scans" actions={
-        <label className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-control bg-panel px-3 text-sm font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-wash">
+        <label className="inline-flex min-h-9 cursor-pointer items-center border border-control bg-panel px-3 text-sm font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-wash">
           Import Nmap XML
           <input type="file" accept=".xml,application/xml,text/xml" className="sr-only" disabled={act.busy} onChange={(e) => { take(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
@@ -108,7 +108,7 @@ export function Runs() {
           <Listing list={runs} onMove={setOffset} empty={<Empty title="No scans yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
             {(items) => (
               <Table name="Scans" rows={items} columns={[
-                { head: 'Scan', cell: (r) => <><span className="font-medium">{nameOf(r)}</span><span className="block text-xs text-soft">{when(r.started_at)}{r.source === 'import' ? ', imported' : ''}{isBase(r) ? ', baseline' : ''}</span></> },
+                { head: 'Scan', cell: (r) => <><span className="font-medium">{nameOf(r)}</span><span className="block min-w-24 text-xs text-soft">{when(r.started_at)}{r.source === 'import' ? ', imported' : ''}{isBase(r) ? ', baseline' : ''}</span></> },
                 { head: 'State', cell: (r) => <RunState state={r.state} /> },
                 { head: 'Coverage', wide: true, cell: (r) => <span className="block w-40"><span className="mb-1.5 block">{r.coverage.attempted} of {r.coverage.planned} attempts</span><Meter part={r.coverage.attempted} whole={r.coverage.planned} /></span> },
                 { head: 'Observations', wide: true, cell: (r) => r.observations },

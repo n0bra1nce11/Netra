@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { hasKey, login, takeToken, watchSession } from '../api/client';
 import { messageOf } from '../api/hooks';
-import { Icon, type IconName } from '../components/icons';
+import { Icon } from '../components/icons';
 import { State } from '../components/states';
 import { Button } from '../components/ui';
 import { Applications } from '../pages/Applications';
@@ -20,7 +20,7 @@ import { Live, LiveProvider } from './live';
 import { applyTheme, setTheme, useDark } from './theme';
 
 interface Entry {
-  id: IconName;
+  id: string;
   name: string;
   about: string;
   page: ComponentType;
@@ -92,31 +92,29 @@ function Shell() {
   const running = status?.jobs.filter((j) => j.state === 'running' || j.state === 'queued').length ?? 0;
   const badge: Record<string, number | undefined> = { scans: running, changes: status?.open_changes, findings: status?.open_findings, schedules: status?.schedules_paused };
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-dvh md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
       <button type="button" onClick={() => { main.current?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded-md focus:bg-panel focus:px-3 focus:py-2">Skip to content</button>
       <header className="border-rail-line bg-rail text-rail-ink md:sticky md:border-r md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 px-4 py-3.5">
           <Mark />
           <span className="text-lg font-semibold tracking-tight text-bright">Netra</span>
-          <button type="button" aria-expanded={menu} aria-controls="menu" onClick={() => { setMenu(!menu); }} className="ml-auto min-h-9 rounded-md border border-rail-ink px-3 text-sm md:hidden">Menu</button>
+          <button type="button" aria-expanded={menu} aria-controls="menu" onClick={() => { setMenu(!menu); }} className="ml-auto min-h-9 border border-rail-ink px-3 text-sm md:hidden">Menu</button>
         </div>
         <nav id="menu" aria-label="Pages" className={`${menu ? '' : 'hidden'} px-2 pb-4 md:block md:min-h-0 md:flex-1 md:overflow-y-auto`}>
           {pages.map((g, i) => (
-            <div key={i} className={i ? 'mt-2.5 border-t border-rail-line pt-2.5' : ''}>
+            <div key={i} className={i ? 'mt-4' : ''}>
               {g.group && <p id={`nav-${i}`} className="px-2.5 pb-1 text-xs font-semibold text-signal">{g.group}</p>}
               <ul aria-labelledby={g.group && `nav-${i}`}>
                 {g.items.map(({ id: p, name, about }) => (
-                  // The link covers its description too, but is named by its own text alone.
-                  <li key={p} className="relative flex gap-2.5 rounded-md px-2.5 py-1.5 transition-colors hover:bg-rail-on has-[a[aria-current=page]]:bg-rail-on has-[a[aria-current=page]]:text-bright">
-                    <Icon name={p} className="mt-px size-4.5" />
-                    <div className="min-w-0 flex-1">
+                  // The description is read out and shown on hover; the list itself stays short.
+                  <li key={p} title={about} className="has-[a[aria-current=page]]:bg-rail-on hover:bg-rail-on">
                     <a href={'#/' + p} aria-describedby={`nav-${p}-about`} aria-current={p === id ? 'page' : undefined} onClick={() => { setMenu(false); }}
-                      className="flex items-center justify-between gap-2 text-sm leading-tight outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-signal aria-[current=page]:font-semibold aria-[current=page]:text-bright">
+                      className="group flex min-h-7 items-center gap-2 px-2.5 py-1 text-[13px] focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-bright">
+                      <span aria-hidden="true" className="invisible text-signal group-aria-[current=page]:visible">&gt;</span>
                       {name}{' '}
-                      {badge[p] ? <span className="rounded-full bg-signal px-1.5 text-xs font-semibold text-signal-ink tabular-nums">{badge[p]}</span> : null}
+                      {badge[p] ? <span className="ml-auto text-badge"><span aria-hidden="true">[</span>{badge[p]}<span aria-hidden="true">]</span></span> : null}
                     </a>
-                    <p id={`nav-${p}-about`} className="text-xs text-rail-ink">{about}</p>
-                    </div>
+                    <span id={`nav-${p}-about`} hidden>{about}</span>
                   </li>
                 ))}
               </ul>
@@ -131,14 +129,14 @@ function Shell() {
       <section aria-label="Shortcuts" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2 md:sticky md:top-0 md:z-10 md:px-8">
         <p className="text-sm text-soft">{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-medium text-ink">{title}</span></p>
         <div className="flex items-center gap-2">
-          {job && <a href="#/scans" className="inline-flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-ink hover:bg-accent-wash"><span aria-hidden="true" className="working size-2 rounded-full bg-accent" />Scanning, <span className="mono">{job.planned ? Math.round((job.attempted / job.planned) * 100) : 0}%</span></a>}
+          {job && <a href="#/scans" className="inline-flex min-h-9 items-center gap-2 px-2 text-sm text-ink hover:bg-accent-wash"><span aria-hidden="true" className="working size-2 rounded-full bg-accent" />Scanning, <span className="mono">{job.planned ? Math.round((job.attempted / job.planned) * 100) : 0}%</span></a>}
           <Button aria-label={dark ? 'Use light colours' : 'Use dark colours'} title={dark ? 'Use light colours' : 'Use dark colours'} className="w-9 px-0!" onClick={() => { setTheme(dark ? 'light' : 'dark'); }}><Icon name={dark ? 'light' : 'dark'} /></Button>
-          {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
+          {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 bg-accent px-3 text-sm font-medium text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
         </div>
       </section>
       <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-6 outline-none md:px-8">
         {offline && (
-          <p role="status" className="mb-4 rounded-md border border-warning bg-panel px-3 py-2 text-sm">
+          <p role="status" className="mb-4 border border-warning bg-panel px-3 py-2 text-sm">
             Netra does not answer, so what you see may be old. If it was stopped, start it with <code>netra open</code>.
           </p>
         )}
@@ -155,9 +153,9 @@ function Closed({ message }: { message: string | undefined }) {
       <div className="max-w-md">
         <Mark />
         <h1 className="mt-4 text-bright">Open the dashboard from a terminal</h1>
-        {message && <p role="alert" className="mt-3 rounded-md border border-rail-ink px-3 py-2 text-sm">{message}</p>}
+        {message && <p role="alert" className="mt-3 border border-rail-ink px-3 py-2 text-sm">{message}</p>}
         <p className="mt-3">This page needs a session, so that other programs and websites cannot read your network data. Run this command and it opens a new page:</p>
-        <p className="mt-3 rounded-md bg-rail-on px-3 py-2 text-bright"><code>netra open</code></p>
+        <p className="mt-3 bg-rail-on px-3 py-2 text-bright"><code>netra open</code></p>
       </div>
     </main>
   );

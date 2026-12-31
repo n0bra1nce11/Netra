@@ -1,6 +1,7 @@
 @import 'tailwindcss' source('../');
 
-/* A night watch: near-black surfaces, thin lines, one cyan for what can be acted
+/* A terminal on night watch: one monospaced face, square corners, dashed rules
+   and bars made of segments. Near-black surfaces, one cyan for what can be acted
    on and what answered, and state colours that always come with a shape and a
    word. Dark comes first; light has the same roles. */
 :root {
@@ -70,13 +71,13 @@
   --color-signal: #45cbe8;
   --color-signal-ink: #04222b;
   --color-bright: #f0f8fc;
+  --color-badge: #f5b83d;
   --color-good: var(--c-good);
   --color-warning: var(--c-warning);
   --color-serious: var(--c-serious);
   --color-critical: var(--c-critical);
   --color-neutral: var(--c-neutral);
   --color-transparent: transparent;
-  --font-sans: 'Inter', 'Segoe UI', system-ui, 'Noto Sans', 'DejaVu Sans', sans-serif;
   --font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'DejaVu Sans Mono', monospace;
 }
 
@@ -85,13 +86,13 @@
     scroll-padding-top: 5rem; /* the bar at the top must not cover what has the focus */
   }
   body {
-    @apply bg-page text-ink font-sans text-[15px] leading-normal antialiased;
+    @apply bg-page text-ink font-mono text-[14px] leading-normal antialiased;
   }
   h1 {
-    @apply text-2xl font-semibold tracking-tight text-balance;
+    @apply text-2xl font-semibold text-balance;
   }
   h2 {
-    @apply text-base font-semibold;
+    @apply text-[15px] font-semibold;
   }
   h3 {
     @apply text-sm font-semibold;
@@ -103,7 +104,7 @@
   }
   code,
   .mono {
-    @apply font-mono text-[0.92em] tabular-nums;
+    @apply tabular-nums;
   }
   :focus-visible {
     outline: 2px solid var(--c-accent);
@@ -119,6 +120,15 @@
   summary {
     cursor: pointer;
   }
+}
+
+/* Bars are counted out in blocks, as a terminal would draw them. */
+@utility segments {
+  mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
+main .divide-line > *,
+dialog .divide-line > * {
+  border-block-style: dashed;
 }
 
 @utility dots {

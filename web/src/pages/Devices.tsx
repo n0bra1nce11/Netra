@@ -60,7 +60,7 @@ function Details({ device: d, onClose, onSaved }: { device: Device; onClose: () 
       <div>
         <h3 className="mb-1">Services</h3>
         <Problem text={services.error} />
-        {own.length ? <ul className="divide-y divide-line rounded-md border border-line">{own.map((s) => <li key={s.id} className="flex items-start justify-between gap-4 px-3 py-2 text-sm"><span className="mono w-20">{s.port}/{s.protocol}</span><span className="flex-1"><ServiceName hint={s.hint} /></span><Port state={s.state} /></li>)}</ul> :
+        {own.length ? <ul className="divide-y divide-line border border-line">{own.map((s) => <li key={s.id} className="flex items-start justify-between gap-4 px-3 py-2 text-sm"><span className="mono w-20">{s.port}/{s.protocol}</span><span className="flex-1"><ServiceName hint={s.hint} /></span><Port state={s.state} /></li>)}</ul> :
           <p className="text-sm text-soft">{services.error ? 'The services could not be loaded.' : services.loading ? 'Loading' : 'No open port was found in the ports that were tried.'}</p>}
       </div>
       <Related device={d} />

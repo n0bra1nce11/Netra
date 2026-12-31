@@ -12,9 +12,8 @@ export function State({ look, children, title }: { look: Look; children: string;
     neutral: <circle cx="6" cy="6" r="4" className="fill-transparent stroke-neutral" strokeWidth="1.8" strokeDasharray="2.5 1.7" />,
     open: <circle cx="6" cy="6" r="4" className="fill-transparent stroke-neutral" strokeWidth="1.8" />,
   }[look];
-  const tint = { good: 'bg-good/14', warning: 'bg-warning/16', serious: 'bg-serious/18', critical: 'bg-critical/18', neutral: 'bg-neutral/14', open: 'bg-neutral/14' }[look];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-[13px] leading-5 whitespace-nowrap ${tint}`} title={title}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={title}>
       <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0">{shape}</svg>
       <span>{children}</span>
     </span>

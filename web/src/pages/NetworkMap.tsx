@@ -26,12 +26,12 @@ function Graph({ net, devices, chosen, onChoose }: { net: TopologyNetwork; devic
           {devices.map((d, i) => <path key={d.id} d={`M430 ${mid}C485 ${mid} 485 ${y(i)} 540 ${y(i)}`} strokeDasharray={d.state === 'reachable' ? undefined : '4 5'} className={d.id === chosen || d.state === 'reachable' ? 'stroke-accent' : ''} strokeWidth={d.id === chosen ? 3 : undefined} />)}
         </g>
         <g>
-          <rect data-node x="10" y={mid - 27} width="160" height="54" rx="10" className="fill-accent" />
+          <rect data-node x="10" y={mid - 27} width="160" height="54" className="fill-accent" />
           <text x="90" y={mid - 3} textAnchor="middle" className="fill-accent-ink font-semibold">This computer</text>
           <text x="90" y={mid + 15} textAnchor="middle" className="fill-accent-ink">{cut(`via ${net.identity.interface}`, 20)}</text>
         </g>
         <g>
-          <rect data-node x="230" y={mid - 36} width="200" height="72" rx="10" className="fill-accent-wash stroke-accent" />
+          <rect data-node x="230" y={mid - 36} width="200" height="72" className="fill-accent-wash stroke-accent" />
           <text x="330" y={mid - 13} textAnchor="middle" className="fill-ink font-semibold">Network</text>
           <text x="330" y={mid + 6} textAnchor="middle" className="fill-ink font-mono text-[12px]">{cut(net.identity.prefix, 26)}</text>
           <text x="330" y={mid + 24} textAnchor="middle" className="fill-ink text-[12px]">{net.identity.gateway ? `gateway ${net.identity.gateway}` : 'no gateway'}</text>
@@ -44,7 +44,7 @@ function Graph({ net, devices, chosen, onChoose }: { net: TopologyNetwork; devic
           return (
             <g key={d.id} role="button" tabIndex={0} aria-pressed={on} aria-label={`${name} ${ports}, address ${d.address}, ${cutShort ? 'ports not loaded' : count(open.length, 'open port')}`} className="cursor-pointer"
               onClick={() => { onChoose(d.id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChoose(d.id); } }}>
-              <rect data-node x="540" y={y(i) - 19} width="310" height="38" rx="8" className={on ? 'fill-accent-wash stroke-accent' : 'fill-sunken stroke-line'} strokeWidth={on ? 2 : 1} />
+              <rect data-node x="540" y={y(i) - 19} width="310" height="38" className={on ? 'fill-accent-wash stroke-accent' : 'fill-sunken stroke-line'} strokeWidth={on ? 2 : 1} />
               <circle cx="556" cy={y(i)} r="4.5" strokeWidth="2" className={d.state === 'reachable' ? 'fill-accent stroke-accent' : 'fill-transparent stroke-control'} />
               <text x="570" y={y(i) + 4} className="fill-ink font-medium">{name}</text>{' '}
               <text x="838" y={y(i) + 4} textAnchor="end" className="fill-soft font-mono text-[12px]">{ports}</text>
