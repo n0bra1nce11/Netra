@@ -24,7 +24,7 @@ export function Panel({ title, actions, note, children }: { title?: string; acti
   return (
     <section aria-labelledby={title ? id : undefined} className="min-w-0 overflow-hidden border border-line bg-panel">
       {(title ?? actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-raise px-4 py-2.5">
           <div className="min-w-0">
             {title && <h2 id={id} className="break-words"><span aria-hidden="true" className="text-accent">$ </span>{title}</h2>}
             {note && <p className="text-sm text-soft">{note}</p>}
@@ -145,7 +145,7 @@ export function Dialog({ title, onClose, children, footer, wide = false }: { tit
       }}
       className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden border border-line bg-panel p-0 text-ink open:flex ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
     >
-      <div className="border-b border-line px-5 py-3.5">
+      <div className="border-b border-line bg-raise px-5 py-3.5">
         <h2 id={id} className="text-lg break-words"><span aria-hidden="true" className="text-accent">$ </span>{title}</h2>
       </div>
       <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">{children}</div>

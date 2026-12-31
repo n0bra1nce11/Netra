@@ -92,7 +92,7 @@ export function Devices() {
               { head: 'Address', cell: (d) => <span className="mono font-semibold">{d.address}</span> },
               { head: 'Label', cell: (d) => <>{d.label || <span className="text-soft">Not named</span>}{d.reviewed && <span className="block text-xs text-soft">Known to you</span>}</> },
               { head: 'State', cell: (d) => d.superseded ? <State look="neutral">Replaced</State> : <Host state={d.state} /> },
-              ...(networks.several ? [{ head: 'Network', cell: (d: Device) => networks.nameOf(d.network_id) }] : []),
+              ...(networks.several ? [{ head: networks.head, cell: (d: Device) => networks.nameOf(d.network_id) }] : []),
               { head: 'MAC address', wide: true, cell: (d) => d.mac ? <span className="mono">{d.mac}</span> : <span className="text-soft">Not known</span> },
               { head: 'Last seen', wide: true, cell: (d) => when(d.last_seen) },
               { head: 'Details', cell: (d) => <Button aria-label={`Details of ${d.address}`} onClick={() => { setShown(d); }}>Details</Button> },

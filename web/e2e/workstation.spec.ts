@@ -136,12 +136,15 @@ test('preview, approve and find a web service on an unusual port', async () => {
   await page.getByLabel('Interface').selectOption('lab0');
   await page.getByLabel('Targets').fill('10.77.0.5, 10.77.0.6');
   await page.getByLabel('Scope name').fill('Lab');
+  await expect(page.getByRole('button', { name: 'Preview' })).toBeDisabled(); // a new network needs a place
+  await page.getByLabel('Name of the new place').fill('Test lab');
   await page.getByText('Ports, exclusions and host names').click();
   await page.getByLabel('Own ports').fill('22, 8100, 18080, 18443');
   await page.getByRole('button', { name: 'Preview' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('8 connection attempts');
   await expect(dialog).toContainText('10.77.0.0/24');
+  await expect(dialog).toContainText('Test lab, a new place');
   expect((JSON.parse(await fixture('/trace')) as { syns: number }).syns).toBe(0);
   await expect(dialog.getByRole('button', { name: 'Approve and scan' })).toBeDisabled();
   await dialog.getByLabel(/I am authorised/).check();
@@ -270,6 +273,37 @@ test('an export keeps private details out unless they are included', async () =>
     expect(text.toLowerCase()).toContain(sign.toLowerCase());
     expect(text).not.toMatch(/10\.77\.0\.|Build board|SYNTHETIC/);
   }
+});
+
+test('the scanned network has a place, which can be chosen and renamed', async () => {
+  await page.getByRole('button', { name: 'Place: Test lab' }).click();
+  await page.getByRole('button', { name: 'All places' }).click();
+  await expect(page.getByRole('button', { name: 'Place: All places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Place: All places' }).click();
+  await page.getByRole('button', { name: 'Edit places' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Places' });
+  await dialog.getByLabel('Name of Test lab').fill('Lab');
+  await dialog.getByRole('button', { name: 'Save the name Lab' }).click();
+  await expect(dialog.getByLabel('Name of Lab')).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'places.png') });
+  await page.evaluate(axe.source);
+  expect(await page.evaluate(async () => (await (window as unknown as { axe: typeof axe }).axe.run(document)).violations.map((v) => v.id + v.nodes[0]?.html))).toEqual([]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /^Lab/ }).click();
+  await go(page, 'Overview');
+  await expect(page.getByText('You are connected here now')).toBeVisible();
+  expect(netra('place', 'list')).toMatch(/Lab .*10\.77\.0\.0\/24.*yes/);
+});
+
+test('the page uses the whole width of a large window', async () => {
+  await page.setViewportSize({ width: 2560, height: 1200 });
+  for (const name of pages) {
+    await page.goto(new URL('#/' + name, page.url()).href);
+    await expect(page.locator('h1')).toBeVisible();
+    const right = await page.locator('main').evaluate((m) => window.innerWidth - m.getBoundingClientRect().right);
+    expect(right, name).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 });
 
 for (const theme of ['light', 'night', 'dark'] as const) {

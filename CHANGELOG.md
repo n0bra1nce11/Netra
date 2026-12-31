@@ -2,9 +2,19 @@
 
 ## 1.1.0
 
-A dashboard that is easier to find your way in. Nothing was removed, and the
-command line and stored data are the same.
+A dashboard that is easier to find your way in. Nothing was removed.
+The networks scanned so far become places when Netra first starts.
 
+- Each site you scan has a place of its own, such as Office or Home. Devices,
+  services, applications, findings, changes, scans and schedules are shown for
+  the chosen place only, and the dashboard opens at the one you are connected
+  to. The first scan of a network asks for the name. All places can still be
+  seen together
+- A place can hold several networks, such as staff and guest Wi-Fi. Edit places
+  changes names and moves networks. `netra place` and `--place` do the same on
+  the command line
+- The overview says where you are, whether you are connected there, what to do
+  next, and what the last scan added
 - A new look in the manner of a terminal: blue on black, monospaced, square and
   compact. Settings also offer the cooler colours of the night watch and a light
   theme, and a bar at the top shows a scan at work
@@ -20,6 +30,7 @@ command line and stored data are the same.
   lead back to it
 - After a scan, the dashboard says how many devices answered, what changed and
   what to look at, with a link to each
+- The dashboard uses the whole width of the window, with larger text
 - Changes can be searched
 - The address of a web page under Services opens that page in a new tab. A link
   beside it leads to the device

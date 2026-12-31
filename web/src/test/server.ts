@@ -20,6 +20,7 @@ export function fakeServer(routes: Record<string, Reply>) {
   const calls: Call[] = [];
   const all: Record<string, Reply> = {
     'GET /status': { body: status },
+    'GET /places': { body: { places: [], here: [] } },
     'POST /session': { body: { key: 'the-key', expires_at: '2030-01-01T00:00:00Z' } },
     ...routes,
   };

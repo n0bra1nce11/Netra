@@ -2,8 +2,9 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore, type Com
 import { hasKey, login, takeToken, watchSession } from '../api/client';
 import { messageOf } from '../api/hooks';
 import { Icon } from '../components/icons';
+import { PlaceMark, PlaceMenu } from '../components/PlaceMenu';
 import { State } from '../components/states';
-import { Button } from '../components/ui';
+import { Button, Loading } from '../components/ui';
 import { Applications } from '../pages/Applications';
 import { Changes } from '../pages/Changes';
 import { Devices } from '../pages/Devices';
@@ -17,6 +18,8 @@ import { Schedules } from '../pages/Schedules';
 import { Services } from '../pages/Services';
 import { Settings } from '../pages/Settings';
 import { Live, LiveProvider } from './live';
+import { PlaceProvider } from './place';
+import { usePlaces } from './placeContext';
 import { applyTheme, switchTheme, useDark } from './theme';
 
 interface Entry {
@@ -73,6 +76,7 @@ function Mark() {
 function Shell() {
   const hash = useSyncExternalStore(watchHash, () => location.hash);
   const { status, offline } = useContext(Live);
+  const { places, place, ready } = usePlaces();
   const main = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState(false);
   const asked = /^#\/([a-z]+)/.exec(hash)?.[1] ?? '';
@@ -90,9 +94,9 @@ function Shell() {
   const group = pages.find((g) => g.items.some((p) => p.id === id))?.group;
   const job = status?.jobs.find((j) => j.state === 'running');
   const running = status?.jobs.filter((j) => j.state === 'running' || j.state === 'queued').length ?? 0;
-  const badge: Record<string, number | undefined> = { scans: running, changes: status?.open_changes, findings: status?.open_findings, schedules: status?.schedules_paused };
+  const badge: Record<string, number | undefined> = { scans: running, changes: (place ?? status)?.open_changes, findings: (place ?? status)?.open_findings, schedules: (place ?? status)?.schedules_paused };
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="min-h-dvh md:grid md:grid-cols-[15.5rem_minmax(0,1fr)]">
       <button type="button" onClick={() => { main.current?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded-md focus:bg-panel focus:px-3 focus:py-2">Skip to content</button>
       <header className="border-rail-line bg-rail text-rail-ink md:sticky md:border-r md:top-0 md:flex md:h-dvh md:flex-col">
         <div className="flex items-center gap-2.5 px-4 py-3.5">
@@ -100,7 +104,9 @@ function Shell() {
           <span className="text-lg font-semibold tracking-tight text-bright">Netra</span>
           <button type="button" aria-expanded={menu} aria-controls="menu" onClick={() => { setMenu(!menu); }} className="ml-auto min-h-9 border border-rail-ink px-3 text-sm md:hidden">Menu</button>
         </div>
-        <nav id="menu" aria-label="Pages" className={`${menu ? '' : 'hidden'} px-2 pb-4 md:block md:min-h-0 md:flex-1 md:overflow-y-auto`}>
+        <div id="menu" className={`${menu ? '' : 'hidden'} md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto`}>
+        <PlaceMenu onChosen={() => { setMenu(false); }} />
+        <nav aria-label="Pages" className="px-2 pb-4">
           {pages.map((g, i) => (
             <div key={i} className={i ? 'mt-4' : ''}>
               {g.group && <p id={`nav-${i}`} className="px-2.5 pb-1 text-xs font-semibold text-signal">{g.group}</p>}
@@ -109,7 +115,7 @@ function Shell() {
                   // The description is read out and shown on hover; the list itself stays short.
                   <li key={p} title={about} className="has-[a[aria-current=page]]:bg-rail-on hover:bg-rail-on">
                     <a href={'#/' + p} aria-describedby={`nav-${p}-about`} aria-current={p === id ? 'page' : undefined} onClick={() => { setMenu(false); }}
-                      className="group flex min-h-7 items-center gap-2 px-2.5 py-1 text-[13px] focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-bright">
+                      className="group flex min-h-8 items-center gap-2 px-2.5 py-1 text-sm focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-bright">
                       <span aria-hidden="true" className="invisible text-signal group-aria-[current=page]:visible">&gt;</span>
                       {name}{' '}
                       {badge[p] ? <span className="ml-auto font-bold text-badge"><span aria-hidden="true">[</span>{badge[p]}<span aria-hidden="true">]</span></span> : null}
@@ -121,26 +127,27 @@ function Shell() {
             </div>
           ))}
         </nav>
+        </div>
         <p className={`${menu ? '' : 'hidden'} border-t border-rail-line px-4 py-3 text-xs md:block`}>
           {status ? <State look={status.monitoring ? 'good' : 'open'}>{status.monitoring ? 'Schedules are on' : 'Schedules are off'}</State> : 'Connecting'}
         </p>
       </header>
       <div className="min-w-0">
       <section aria-label="Shortcuts" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2 md:sticky md:top-0 md:z-10 md:px-8">
-        <p className="text-sm text-soft">{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-semibold text-ink">{title}</span></p>
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-soft">{places.length > 0 && <><PlaceMark place={place} /><span>{place?.name ?? 'All places'}</span> <span aria-hidden="true">/</span> </>}{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-semibold text-ink">{title}</span></p>
         <div className="flex items-center gap-2">
           {job && <a href="#/scans" className="inline-flex min-h-9 items-center gap-2 px-2 text-sm text-ink hover:bg-accent-wash"><span aria-hidden="true" className="working size-2 rounded-full bg-accent" />Scanning, <span className="mono">{job.planned ? Math.round((job.attempted / job.planned) * 100) : 0}%</span></a>}
           <Button aria-label={dark ? 'Use light colours' : 'Use dark colours'} title={dark ? 'Use light colours' : 'Use dark colours'} className="w-9 px-0!" onClick={() => { switchTheme(!dark); }}><Icon name={dark ? 'light' : 'dark'} /></Button>
           {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 bg-accent px-3 text-sm font-semibold text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
         </div>
       </section>
-      <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-6 outline-none md:px-8">
+      <main ref={main} tabIndex={-1} className="w-full px-4 py-6 outline-none md:px-8">
         {offline && (
           <p role="status" className="mb-4 border border-warning bg-panel px-3 py-2 text-sm">
             Netra does not answer, so what you see may be old. If it was stopped, start it with <code>netra open</code>.
           </p>
         )}
-        <Page key={hash} />
+        {ready ? <Page key={`${place?.id ?? ''} ${hash}`} /> : <Loading />}
       </main>
       </div>
     </div>
@@ -189,5 +196,5 @@ export function App() {
   }, [token]);
   if (state === 'starting') return <main className="p-8"><p role="status">Opening</p></main>;
   if (state === 'out') return <Closed message={message} />;
-  return <LiveProvider><Shell /></LiveProvider>;
+  return <LiveProvider><PlaceProvider><Shell /></PlaceProvider></LiveProvider>;
 }

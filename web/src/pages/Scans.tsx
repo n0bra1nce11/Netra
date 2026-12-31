@@ -1,8 +1,9 @@
 import { useContext, useState } from 'react';
 import { send } from '../api/client';
 import { messageOf, useAction, useApi, useNow } from '../api/hooks';
-import type { Approval, HostMapping, Job, NetInterface, Plan, Profile, Scope } from '../api/types';
+import type { Approval, HostMapping, Job, NetInterface, Plan, PlaceChoice, Profile, Scope } from '../api/types';
 import { Live } from '../app/live';
+import { usePlaces } from '../app/placeContext';
 import { count, duration, when } from '../components/format';
 import { Jobs } from '../components/Jobs';
 import { State } from '../components/states';
@@ -32,6 +33,8 @@ function ports(s: string): number[] {
 interface Draft {
   scope: Scope;
   profile: Profile;
+  /** Where a network without a place goes. */
+  place?: PlaceChoice;
 }
 
 function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; onClose: () => void; onDone: (problem?: string) => void }) {
@@ -40,6 +43,9 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
   const [reference, setReference] = useState('');
   const act = useAction();
   const { refresh } = useContext(Live);
+  const { places, here, follow } = usePlaces();
+  const known = here.find((h) => h.network_id === plan.network_id)?.place_id;
+  const belongs = draft.place ? ('name' in draft.place ? `${draft.place.name}, a new place` : places.find((p) => p.id === (draft.place as { id: string }).id)?.name) : places.find((p) => p.id === known)?.name;
   const approve = (scan: boolean) =>
     void act.run(async () => {
       const a = await send<Approval>('POST', '/scopes/approve', { ...draft, digest: plan.digest, acknowledgement: { authorized: agreed, reference, valid_for_ns: Number(hours) * 3600e9 } });
@@ -52,6 +58,7 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
       }
       refresh();
       onDone(problem);
+      if (!problem) follow(a.plan.network_id);
     });
   const e = plan.estimate;
   return (
@@ -68,6 +75,7 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
       </p>
       {plan.warnings?.map((w) => <Notice key={w}>{w}</Notice>)}
       <Facts rows={[
+        ['Place', belongs && <strong>{belongs}</strong>],
         ['Through', <span className="mono">{plan.source} on {plan.network.interface}</span>],
         ['Network', <span className="mono">{plan.network.prefix}{plan.network.gateway ? `, gateway ${plan.network.gateway}` : ', no gateway'}</span>],
         ['Ports', <span className="mono">{plan.ports.join(', ')}</span>],
@@ -106,6 +114,16 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
   const [exclusions, setExclusions] = useState('');
   const [names, setNames] = useState('');
   const [routed, setRouted] = useState(false);
+  const { places, here, reload } = usePlaces();
+  const at = here.find((h) => h.identity.interface === iface);
+  const known = places.find((p) => p.id === at?.place_id);
+  const untold = at !== undefined && !at.network_id;
+  const asks = at !== undefined && !untold && !known;
+  const [joins, setJoins] = useState(false);
+  const [site, setSite] = useState('');
+  const [joined, setJoined] = useState('');
+  const place: PlaceChoice | undefined = !asks ? undefined : joins ? { id: joined } : { name: site.trim() };
+  const homeless = asks && !(joins ? joined : site.trim());
   const chosen = profiles.data?.profiles.find((p) => p.name === (profile || 'standard')) ?? profiles.data?.profiles[0];
   const preview = () =>
     void act.run(async () => {
@@ -114,6 +132,7 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
       const draft: Draft = {
         scope: { name: name.trim(), interface: iface, targets: split(targets), exclusions: split(exclusions), hostnames: mappings(names), allow_routed: routed },
         profile: own.length ? { ...chosen, name: 'custom', ports: own } : chosen,
+        ...(place ? { place } : {}),
       };
       onPreview(draft, await send<Plan>('POST', '/scopes/preview', draft));
     });
@@ -125,6 +144,28 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
           <option value="">Choose one</option>
           {interfaces.data?.interfaces.map((i) => <option key={i.name} value={i.name} disabled={!i.scannable}>{i.name} {(i.prefixes ?? []).join(', ')}{i.scannable ? '' : ` – ${i.reason ?? 'cannot be used'}`}</option>)}
         </Select>
+        {untold && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-warning bg-sunken px-4 py-3 text-sm md:col-span-2">
+            <p className="min-w-0">Netra cannot tell yet which network this is, because this computer does not know its router <span className="mono">{at.identity.gateway}</span>. Open any web page, then check again.</p>
+            <Button onClick={reload}>Check again</Button>
+          </div>
+        )}
+        {asks && (
+          <fieldset className="space-y-3 border border-accent bg-sunken px-4 py-3 md:col-span-2">
+            <legend className="px-1 text-sm font-bold">Which place is this?</legend>
+            <p className="text-sm text-soft">Netra has not scanned this network before: <span className="mono text-ink">{at.identity.prefix}{at.identity.gateway ? `, router ${at.identity.gateway}` : ''}</span></p>
+            {places.length > 0 && (
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <label className="flex items-center gap-2"><input type="radio" name="site" className="size-4 accent-accent" checked={!joins} onChange={() => { setJoins(false); }} />A new place</label>
+                <label className="flex items-center gap-2"><input type="radio" name="site" className="size-4 accent-accent" checked={joins} onChange={() => { setJoins(true); }} />Another network of a place I have</label>
+              </div>
+            )}
+            {joins ? (
+              <Select label="Place" value={joined} onChange={(e) => { setJoined(e.target.value); }} hint="For example guest Wi-Fi beside staff Wi-Fi."><option value="">Choose one</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+            ) : <Input label="Name of the new place" value={site} maxLength={60} placeholder="Office" onChange={(e) => { setSite(e.target.value); }} hint="Its devices, services and findings are kept apart from other places." />}
+          </fieldset>
+        )}
+        {known && <p className="text-sm md:col-span-2">This network belongs to <strong>{known.name}</strong>. What the scan finds goes there.</p>}
         <Input label="Targets" required value={targets} onChange={(e) => { setTargets(e.target.value); }} placeholder="10.0.0.0/28, 10.0.0.50" hint="Private IPv4 addresses or networks such as 10.0.0.0/28. Nothing is suggested, so that the scope is yours." />
         <Select label="Profile" value={chosen?.name ?? ''} onChange={(e) => { setProfile(e.target.value); }} hint={chosen ? `${chosen.description ?? ''}. ${count(chosen.ports.length, 'port')}.` : undefined}>
           {profiles.data?.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
@@ -142,8 +183,8 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
       </details>
       <Problem text={act.error} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" tone="main" disabled={act.busy || !iface || !targets.trim() || !chosen}>Preview</Button>
-        <p className="text-sm text-soft">A preview sends nothing.</p>
+        <Button type="submit" tone="main" disabled={act.busy || !iface || !targets.trim() || !chosen || homeless || untold}>Preview</Button>
+        <p className="text-sm text-soft">{homeless ? 'Say which place this is first.' : 'A preview sends nothing.'}</p>
       </div>
     </form>
   );

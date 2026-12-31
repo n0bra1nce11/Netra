@@ -39,7 +39,7 @@ export function Services() {
               { head: 'Address', cell: (s) => <Address service={s} /> },
               { head: 'Service', cell: (s) => <ServiceName hint={s.hint} /> },
               { head: 'State', cell: (s) => <Port state={s.state} /> },
-              ...(networks.several ? [{ head: 'Network', cell: (s: Service) => networks.nameOf(s.network_id) }] : []),
+              ...(networks.several ? [{ head: networks.head, cell: (s: Service) => networks.nameOf(s.network_id) }] : []),
               { head: 'Evidence', wide: true, cell: (s) => s.hint.basis || '–' },
               { head: 'Last seen', wide: true, cell: (s) => when(s.last_seen) },
               { head: 'Known to you', cell: (s) => (

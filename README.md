@@ -19,6 +19,7 @@ confirm that before each approval; it cannot check it.
   "unknown" instead of "gone" when it did not.
 - **Monitoring** while you want it, for at most as long as your approval lasts.
 - **Reports** as HTML, CSV or JSON, without addresses and names unless you ask.
+- **A place for each site**, so that the records of an office and a home do not mix.
 - **Command line and dashboard** with the same functions.
 
 It does not exploit, guess passwords, scan public addresses or look for

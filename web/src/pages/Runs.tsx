@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { get, query, send, sendFile } from '../api/client';
 import { useAction, useApi } from '../api/hooks';
 import type { Change, Observation, Page, Run } from '../api/types';
+import { usePlaces } from '../app/placeContext';
 import { Live } from '../app/live';
 import { ChangeTable } from '../components/ChangeTable';
 import { Meter } from '../components/charts';
@@ -12,9 +13,25 @@ import { Button, Confirm, Dialog, Empty, Facts, Heading, Listing, Loading, Notic
 
 const nameOf = (r: Run) => r.scope_name || r.profile || 'Scan';
 
+/** An imported scan names no network, so the user says where it belongs. */
+function ImportPlace({ run }: { run: string }) {
+  const { places, reload } = usePlaces();
+  const act = useAction();
+  return (
+    <>
+      <select aria-label="Place of this imported scan" className="min-h-9 border border-control bg-panel px-2 text-sm" disabled={act.busy} value={places.find((p) => p.imports?.includes(run))?.id ?? ''}
+        onChange={(e) => void act.run(async () => { await send('PUT', `/runs/${encodeURIComponent(run)}/place`, { id: e.target.value }); reload(); })}>
+        <option value="" disabled>None yet</option>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      <Problem text={act.error} />
+    </>
+  );
+}
+
 function RunDetails({ id, onClose }: { id: string; onClose: () => void }) {
   const run = useApi<Run>(`/runs/${encodeURIComponent(id)}`);
   const obs = useApi<{ observations: Observation[] }>(`/runs/${encodeURIComponent(id)}/observations`);
+  const { places } = usePlaces();
   const r = run.data;
   const c = r?.coverage;
   const shown = obs.data?.observations.slice(0, 500) ?? [];
@@ -27,6 +44,7 @@ function RunDetails({ id, onClose }: { id: string; onClose: () => void }) {
             ['State', <RunState state={r.state} />], ['Coverage', `${c.attempted} of ${c.planned} planned attempts${c.reason ? `; ${c.reason}` : ''}`], ['Seen from', <span className="mono">{c.vantage}</span>],
             ['Ports', <span className="mono">{c.ports?.join(', ')}</span>], ['Methods', c.methods?.join(', ')], ['Compared with', r.source === 'native' && (r.compared_with ? <span className="mono">{r.compared_with}</span> : 'No earlier scan asked the same, so no changes were looked for')],
             ['Changes', r.source === 'native' && r.compared_with && <PageLink page="changes" narrow={{ run: r.id }}>What changed since then</PageLink>],
+            ['Place', r.source === 'import' && places.length > 0 && <ImportPlace run={r.id} />],
             ['Error', r.error], ['Scan', <span className="mono">{r.id}</span>],
           ]} />
           <div><h3 className="mb-1">Addresses</h3>
@@ -78,6 +96,8 @@ function Compare() {
 export function Runs() {
   const narrow = useNarrow();
   const { refresh } = useContext(Live);
+  const { place } = usePlaces();
+  const [more, setMore] = useState<string>();
   const [offset, setOffset] = useState(0);
   const runs = useApi<Page<Run>>(query('/runs', { offset, limit: 25 }));
   const baselines = useApi<{ baselines: Record<string, string> | null }>('/baselines');
@@ -91,7 +111,7 @@ export function Runs() {
     baselines.reload();
   });
   const take = (f: File | undefined) => {
-    if (f) void act.run(async () => { setImported(undefined); setImported(await sendFile<Run>('/import', f)); runs.reload(); });
+    if (f) void act.run(async () => { setImported(undefined); setImported(await sendFile<Run>(query('/import', { place: place?.id }), f)); runs.reload(); });
   };
   return (
     <>
@@ -115,8 +135,9 @@ export function Runs() {
                 { head: 'Actions', cell: (r) => (
                   <span className="flex flex-wrap gap-2">
                     <Button aria-label={`Details of the scan ${when(r.started_at)}`} onClick={() => { setShown(r.id); }}>Details</Button>
-                    {r.source === 'native' && <Button disabled={act.busy} aria-label={`${isBase(r) ? 'Remove baseline' : 'Use as baseline'}: scan ${when(r.started_at)}`} onClick={() => { toggle(r); }}>{isBase(r) ? 'Remove baseline' : 'Use as baseline'}</Button>}
-                    <Button aria-label={`Delete the scan ${when(r.started_at)}`} disabled={isBase(r)} title={isBase(r) ? 'Remove the baseline first' : undefined} onClick={() => { act.clear(); setRemoving(r); }}>Delete</Button>
+                    <Button aria-expanded={more === r.id} aria-label={`More for the scan ${when(r.started_at)}`} onClick={() => { setMore(more === r.id ? undefined : r.id); }}>{more === r.id ? 'Less' : 'More'}</Button>
+                    {more === r.id && r.source === 'native' && <Button disabled={act.busy} aria-label={`${isBase(r) ? 'Remove baseline' : 'Use as baseline'}: scan ${when(r.started_at)}`} onClick={() => { toggle(r); }}>{isBase(r) ? 'Remove baseline' : 'Use as baseline'}</Button>}
+                    {more === r.id && <Button aria-label={`Delete the scan ${when(r.started_at)}`} disabled={isBase(r)} title={isBase(r) ? 'Remove the baseline first' : undefined} onClick={() => { act.clear(); setRemoving(r); }}>Delete</Button>}
                   </span>) },
               ]} />
             )}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { query, send } from '../api/client';
 import { useAction, useApi } from '../api/hooks';
 import type { Device, Endpoint, Page, Service, TopologyNetwork } from '../api/types';
+import { placeOf, usePlaces } from '../app/placeContext';
 import { count, when } from '../components/format';
 import { DeviceLink } from '../components/links';
 import { Host, Port, ServiceName } from '../components/states';
@@ -98,10 +99,13 @@ function Network({ net, onSaved }: { net: TopologyNetwork; onSaved: () => void }
   const [naming, setNaming] = useState(false);
   const [shown, setShown] = useState(step);
   const [chosen, setChosen] = useState<string>();
+  const { places, place } = usePlaces();
+  const site = place ? undefined : placeOf(places, net.id);
+  const owner = site ? `${site.name}: ` : '';
   const present = net.devices.filter((d) => !d.superseded);
   const d = present.find((x) => x.id === chosen);
   return (
-    <Panel title={net.name ? `${net.name}, ${net.identity.prefix}` : net.identity.prefix || net.id} actions={<Button aria-label={`${net.name ? 'Rename' : 'Name'} ${net.name || net.identity.prefix}`} onClick={() => { setNaming(true); }}>{net.name ? 'Rename' : 'Name'}</Button>} note={`${count(net.total_devices, 'device')}, latest scan ${when(net.last_run_at)}, through ${net.identity.interface}`}>
+    <Panel title={owner + (net.name ? `${net.name}, ${net.identity.prefix}` : net.identity.prefix || net.id)} actions={<Button aria-label={`${net.name ? 'Rename' : 'Name'} ${net.name || net.identity.prefix}`} onClick={() => { setNaming(true); }}>{net.name ? 'Rename' : 'Name'}</Button>} note={`${count(net.total_devices, 'device')}, latest scan ${when(net.last_run_at)}, through ${net.identity.interface}`}>
       {!present.length ? <Empty title="Nothing answered on this network" /> : <Graph net={net} devices={present.slice(0, shown)} chosen={chosen} onChoose={setChosen} />}
       {present.length > shown && <p className="border-t border-line px-4 py-3 text-center"><Button onClick={() => { setShown(shown + step); }}>Show {Math.min(step, present.length - shown)} more of {present.length}</Button></p>}
       {net.total_devices > net.devices.length && <p className="border-t border-line px-4 py-2 text-sm text-soft">The first {net.devices.length} of {net.total_devices} devices are included. The device list has all of them.</p>}

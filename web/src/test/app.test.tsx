@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { expect, test } from 'vitest';
@@ -100,10 +100,11 @@ test('an emptied last page leads to the one before it', async () => {
   open('/runs');
   await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
   await screen.findByText('26 to 26 of 26');
+  await userEvent.click(screen.getByRole('button', { name: /^More for the scan/ }));
   await userEvent.click(screen.getByRole('button', { name: /^Delete the scan/ }));
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(await screen.findByRole('button', { name: /^Delete the scan/ })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /^More for the scan/ })).toBeTruthy();
   expect(screen.queryByText('No scans yet')).toBeNull();
 });
 
@@ -277,7 +278,7 @@ const finding = { id: 'f1', network_id: 'n', rule: 'plaintext-http', rule_revisi
 const everything = {
   ...scans, ...registry,
   'GET /devices': { body: page([device]) }, 'GET /services': { body: page([service]) }, 'GET /runs': { body: page([run]) }, 'GET /changes': { body: page([change]) }, 'GET /findings': { body: page([finding]) },
-  'GET /summary': { body: { services: [{ name: 'redis', count: 1 }], levels: { info: 1 } } },
+  'GET /summary': { body: { services: [{ name: 'redis', count: 1 }], levels: { info: 1 }, new: { devices: 0, services: 0, endpoints: 0 }, attention: 0, unnamed: 0 } },
   'GET /schedules': { body: { schedules: [] } }, 'GET /schedules/events': { body: { events: [] } }, 'GET /doctor': { body: { checks: [{ name: 'storage', ok: true, detail: 'fine' }] } },
   'GET /settings': { body: { version: { version: '1.0.0', commit: 'abc', go: 'go1', platform: 'linux/amd64' }, state_dir: '/x', port: 9878, budget: plan.budget, min_interval_ns: 9e11, adapter: { tool: 'nmap', installed: false, reason: 'import only' }, restart: true, saved: [{ name: 'attempts_per_second', value: '20', default: '20' }, { name: 'run_timeout', value: '10m', default: '10m' }] } },
   'GET /topology': { body: { networks: [{ id: 'n', identity: plan.network, last_run_at: run.started_at, devices: [device], services: [service], endpoints: [endpoint], total_devices: 1 }] } },
@@ -440,7 +441,7 @@ test('it is dark until another theme is chosen, and the choice stays', async () 
 });
 
 test('the overview shows the counts of the whole database, in order', async () => {
-  fakeServer({ ...everything, 'GET /summary': { body: { services: [{ name: 'http', count: 1200 }, { name: '', count: 3 }], levels: { attention: 1, info: 4 } } } });
+  fakeServer({ ...everything, 'GET /summary': { body: { services: [{ name: 'http', count: 1200 }, { name: '', count: 3 }], levels: { attention: 1, info: 4 }, new: { devices: 0, services: 0, endpoints: 0 }, attention: 0, unnamed: 0 } } });
   open('/overview');
   const levels = await screen.findByRole('list', { name: 'Findings by level' });
   expect(within(levels).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Needs attention1', 'Worth a look0', 'For information4']);
@@ -471,7 +472,7 @@ test('the colours of the night watch can be chosen instead of the terminal', asy
 
 test('before the first scan the overview shows where everything will be, and how to begin', async () => {
   const none = { body: page([]) };
-  fakeServer({ ...everything, 'GET /runs': none, 'GET /devices': none, 'GET /services': none, 'GET /endpoints': none, 'GET /findings': none, 'GET /changes': none, 'GET /networks': { body: { networks: [] } }, 'GET /summary': { body: { services: [], levels: {} } } });
+  fakeServer({ ...everything, 'GET /runs': none, 'GET /devices': none, 'GET /services': none, 'GET /endpoints': none, 'GET /findings': none, 'GET /changes': none, 'GET /networks': { body: { networks: [] } }, 'GET /summary': { body: { services: [], levels: {}, new: { devices: 0, services: 0, endpoints: 0 }, attention: 0, unnamed: 0 } } });
   open('/overview');
   expect((await screen.findByRole('link', { name: 'Prepare the first scan' })).getAttribute('href')).toBe('#/scans');
   expect(await screen.findByText('No address has answered yet')).toBeTruthy();
@@ -493,4 +494,164 @@ test('a service address opens the web page itself, and only where a web page ans
   expect(document.querySelectorAll('td a[target="_blank"]')).toHaveLength(2);
   expect(screen.getByText('10.0.0.5:22').closest('a')).toBeNull();
   expect(screen.getByRole('link', { name: 'Device of 10.0.0.5:22' }).getAttribute('href')).toBe('#/devices?at=10.0.0.5&network=n');
+});
+
+const identity = { ...plan.network, gateway: '10.0.0.1', gateway_mac: '02:00:00:00:00:01' };
+const site = (id: string, name: string, network: string, more = {}) => ({ id, name, networks: [{ id: network, identity, last_run_at: run.started_at }], devices: 1, open_changes: 0, open_findings: 0, schedules_paused: 0, last_run_at: run.started_at, connected: false, ...more });
+const office = site('p1', 'Office', 'n', { connected: true, open_findings: 16 });
+const home = site('p2', 'Home', 'n2', { open_findings: 2 });
+const here = [{ network_id: 'n', place_id: 'p1', identity }];
+const sites = (more = {}) => ({ ...everything, 'GET /places': { body: { places: [office, home], here } }, ...more });
+const picker = (name: RegExp) => screen.findByRole('button', { name });
+const lists = ['/devices', '/services', '/endpoints', '/runs', '/changes', '/findings', '/summary', '/networks', '/topology', '/approvals', '/schedules', '/schedules/events', '/applications', '/suggestions'];
+const strays = (calls: Call[], place: string) => calls.filter((c) => c.method === 'GET' && lists.includes(c.path.split('?')[0] ?? '') && new URLSearchParams(c.path.split('?')[1]).get('place') !== place).map((c) => c.path);
+
+test.each(['overview', 'scans', 'runs', 'schedules', 'devices', 'services', 'applications', 'map', 'findings', 'changes', 'reports'])('%s asks for the chosen place only', async (name) => {
+  const calls = fakeServer(sites());
+  open('/' + name);
+  await picker(/^Place: Office/); // the one this computer is connected to
+  await waitFor(() => { expect(calls.some((c) => lists.includes(c.path.split('?')[0] ?? ''))).toBe(true); });
+  expect(strays(calls, 'p1')).toEqual([]);
+  calls.length = 0;
+  await userEvent.click(await picker(/^Place: Office/));
+  await userEvent.click(screen.getByRole('button', { name: /^Home/ }));
+  await picker(/^Place: Home/);
+  await waitFor(() => { expect(calls.some((c) => c.path.includes('place=p2'))).toBe(true); });
+  expect(strays(calls, 'p2')).toEqual([]);
+});
+
+test('the choice stays, and a place that is gone is not kept', async () => {
+  localStorage.setItem('netra-place', 'p2');
+  sessionStorage.setItem('netra-place', 'p2');
+  fakeServer(sites());
+  open('/devices');
+  await picker(/^Place: Home/);
+  cleanup();
+  fakeServer(sites({ 'GET /places': { body: { places: [{ ...office, connected: false }], here: [] } } }));
+  open('/devices');
+  await picker(/^Place: Office/); // the only one left
+});
+
+test('all places can be seen together, with the place of each record', async () => {
+  const calls = fakeServer(sites());
+  open('/devices');
+  await userEvent.click(await picker(/^Place: Office/));
+  calls.length = 0;
+  await userEvent.click(screen.getByRole('button', { name: 'All places' }));
+  expect(await screen.findByRole('columnheader', { name: 'Place' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'Office' })).toBeTruthy();
+  expect(calls.filter((c) => c.path.includes('place='))).toEqual([]);
+});
+
+test('a link to a record of another place goes to that place', async () => {
+  fakeServer(sites());
+  open('/devices?at=10.0.0.5&network=n2');
+  await picker(/^Place: Home/);
+});
+
+test('counters are those of the place', async () => {
+  fakeServer(sites({ 'GET /status': { body: { ...status, open_findings: 18 } } }));
+  open('/overview');
+  await picker(/^Place: Office/);
+  expect(screen.getByRole('link', { name: 'Findings 16' })).toBeTruthy();
+});
+
+test('the result of a scan is shown in its own place only', async () => {
+  const done = { ...job, id: 'elsewhere', state: 'completed', run_id: 'r1', finished_at: run.finished_at, network_id: 'n2' };
+  fakeServer(sites({ 'GET /status': { body: { ...status, jobs: [done] } }, 'GET /runs/r1': { body: { ...run, network_id: 'n2' } } }));
+  open('/overview');
+  await userEvent.click(await picker(/^Place: Office/));
+  expect(screen.queryByRole('status', { name: /^Scan/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /^Home/ }));
+  expect(await screen.findByRole('status', { name: 'Scan finished' })).toBeTruthy();
+});
+
+test('a scan of a new network asks where it belongs, and leads there', async () => {
+  let places = [home];
+  const calls = fakeServer(sites({
+    'GET /places': () => ({ body: { places, here: [{ network_id: 'n', identity }] } }),
+    'POST /scopes/approve': () => { places = [home, office]; return { status: 201, body: approval }; },
+  }));
+  open('/scans');
+  await screen.findByRole('option', { name: /eth0/ });
+  expect(screen.queryByLabelText('Name of the new place')).toBeNull();
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  await userEvent.type(screen.getByLabelText('Targets'), '10.0.0.5');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(true); // it has no name yet
+  await userEvent.type(screen.getByLabelText('Name of the new place'), 'Office');
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('Office, a new place')).toBeTruthy();
+  await userEvent.click(dialog.getByLabelText(/I am authorised/));
+  await userEvent.click(dialog.getByRole('button', { name: 'Approve and scan' }));
+  await picker(/^Place: Office/);
+  expect(sent(calls, 'POST', '/scopes/approve')[0]?.body).toMatchObject({ place: { name: 'Office' } });
+});
+
+test('a new network can join a place there is', async () => {
+  const calls = fakeServer(sites({ 'GET /places': { body: { places: [home], here: [{ network_id: 'n', identity }] } } }));
+  open('/scans');
+  await screen.findByRole('option', { name: /eth0/ });
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  await userEvent.type(screen.getByLabelText('Targets'), '10.0.0.5');
+  await userEvent.click(screen.getByLabelText('Another network of a place I have'));
+  await userEvent.selectOptions(screen.getByLabelText('Place'), 'Home');
+  await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await userEvent.click(dialog.getByLabelText(/I am authorised/));
+  await userEvent.click(dialog.getByRole('button', { name: 'Approve only' }));
+  await waitFor(() => { expect(sent(calls, 'POST', '/scopes/approve')[0]?.body).toMatchObject({ place: { id: 'p2' } }); });
+});
+
+test('a known network says where it belongs and does not ask', async () => {
+  fakeServer(sites());
+  open('/scans');
+  await screen.findByRole('option', { name: /eth0/ });
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  expect(screen.getByText(/This network belongs to/).textContent).toContain('Office');
+  expect(screen.queryByLabelText('Name of the new place')).toBeNull();
+});
+
+test('places are renamed, and networks moved', async () => {
+  const calls = fakeServer(sites({ 'PUT /places/p1': { status: 204 }, 'PUT /networks/n2/place': { status: 204 } }));
+  open('/overview');
+  await userEvent.click(await picker(/^Place: Office/));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit places' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Places' }));
+  const name = dialog.getByLabelText('Name of Office');
+  await userEvent.clear(name);
+  await userEvent.type(name, 'Head office');
+  await userEvent.click(dialog.getByRole('button', { name: 'Save the name Head office' }));
+  await userEvent.selectOptions(dialog.getAllByLabelText(/^Place of 10\.0\.0\.0/)[1] as HTMLElement, 'Office');
+  await waitFor(() => { expect(sent(calls, 'PUT', '/networks/n2/place')[0]?.body).toEqual({ id: 'p1' }); });
+  expect(sent(calls, 'PUT', '/places/p1')[0]?.body).toEqual({ name: 'Head office' });
+});
+
+test('the overview says where one is, and what to do next', async () => {
+  fakeServer(sites({ 'GET /summary': { body: { services: [], levels: { attention: 2 }, new: { devices: 3, services: 0, endpoints: 0 }, attention: 2, unnamed: 12 } } }));
+  open('/overview');
+  expect(await screen.findByText('You are connected here now')).toBeTruthy();
+  const next = within(await screen.findByRole('list', { name: 'What to do next' }));
+  expect(next.getAllByRole('listitem').map((l) => l.textContent)).toEqual([
+    expect.stringMatching(/^2 findings need attention/), expect.stringMatching(/^3 devices are new since the last scan/), expect.stringMatching(/^12 devices have no name yet/),
+  ]);
+  await userEvent.click(await picker(/^Place: Office/));
+  await userEvent.click(screen.getByRole('button', { name: /^Home/ }));
+  expect(await screen.findByText(/You are connected to Office\. Addresses here may open other machines/)).toBeTruthy();
+});
+
+test('a network that cannot be told yet is not taken for a new one', async () => {
+  let known = false;
+  fakeServer(sites({ 'GET /places': () => ({ body: { places: [office], here: known ? here : [{ identity: { ...identity, gateway_mac: '' } }] } }) }));
+  open('/scans');
+  await screen.findByRole('option', { name: /eth0/ });
+  await userEvent.selectOptions(screen.getByLabelText('Interface'), 'eth0');
+  await userEvent.type(screen.getByLabelText('Targets'), '10.0.0.5');
+  expect(screen.queryByLabelText('Name of the new place')).toBeNull();
+  expect(screen.getByText(/cannot tell yet which network this is/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(true);
+  known = true;
+  await userEvent.click(screen.getByRole('button', { name: 'Check again' }));
+  expect(await screen.findByText(/This network belongs to/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Preview' }).disabled).toBe(false);
 });

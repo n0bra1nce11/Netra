@@ -1,9 +1,19 @@
-This version makes the dashboard easier to find your way in. Nothing was
-removed. The command line, your data and the safety checks are the same as in
-1.0.0.
+This version keeps the records of each site apart and makes the dashboard easier
+to find your way in. Nothing was removed, former commands work as before, and
+the safety checks are the same as in 1.0.0.
 
 ## What is new
 
+- Each site you scan has a place of its own, such as Office or Home. Devices,
+  services, applications, findings, changes, scans and schedules are shown for
+  the chosen place only, and the dashboard opens at the one you are connected
+  to. The first scan of a network asks for the name. All places can still be
+  seen together
+- A place can hold several networks, such as staff and guest Wi-Fi. Edit places
+  changes names and moves networks. `netra place` and `--place` do the same on
+  the command line
+- The overview says where you are, whether you are connected there, what to do
+  next, and what the last scan added
 - A new look in the manner of a terminal: blue on black, monospaced, square and
   compact. Settings also offer the cooler colours of the night watch and a light
   theme, and a bar at the top shows a scan at work
@@ -19,6 +29,7 @@ removed. The command line, your data and the safety checks are the same as in
   lead back to it
 - After a scan, the dashboard says how many devices answered, what changed and
   what to look at, with a link to each
+- The dashboard uses the whole width of the window, with larger text
 - Changes can be searched
 - The address of a web page under Services opens that page in a new tab. A link
   beside it leads to the device
@@ -35,6 +46,11 @@ removed. The command line, your data and the safety checks are the same as in
 
 Install it over the earlier version, then run `netra stop` and `netra open`.
 Your data stays.
+
+At the first start each network you have scanned becomes a place, called by its
+name or addresses. Open the menu at the top left, then Edit places, to give them
+names or to put networks of the same site together. Netra saves a copy of the
+database before it changes it. Version 1.0.0 cannot open the changed database.
 
 ## Install
 
