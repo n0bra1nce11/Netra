@@ -8,7 +8,7 @@ import { Empty } from './ui';
 /** A share of a whole. The words beside it say the same. */
 export function Meter({ part, whole }: { part: number; whole: number }) {
   return (
-    <span aria-hidden="true" className="segments block h-2.5 w-full overflow-hidden bg-track">
+    <span aria-hidden="true" className="segments block h-[11px] w-full overflow-hidden bg-track">
       <span className="block h-full bg-accent" style={{ width: `${whole ? Math.min(100, (part / whole) * 100) : 0}%` }} />
     </span>
   );
@@ -25,8 +25,8 @@ export function Levels({ summary }: { summary: Summary }) {
       <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden bg-panel">
         {any ? levels.map(([l, colour]) => of(l) > 0 && <span key={l} className={`min-w-1.5 ${colour}`} style={{ flexGrow: of(l), flexBasis: 0 }} />) : <span className="grow bg-track" />}
       </div>
-      <ul aria-label="Findings by level" className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        {levels.map(([l]) => <li key={l} className="flex items-center gap-2"><LevelMark level={l} /><span className="mono text-base font-semibold">{of(l)}</span></li>)}
+      <ul aria-label="Findings by level" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        {levels.map(([l]) => <li key={l} className="flex items-center gap-2"><LevelMark level={l} /><span className="font-bold">{of(l)}</span></li>)}
       </ul>
     </div>
   );
@@ -40,7 +40,7 @@ export function Ranking({ summary: { services } }: { summary: Summary }) {
     <div className="px-4 py-4">
       <ul aria-label="Open services by name" className="space-y-2.5 text-sm">
         {services.slice(0, 7).map(({ name, count: n }) => (
-          <li key={name} className="grid grid-cols-[minmax(0,7rem)_1fr_3rem] items-center gap-3">
+          <li key={name} className="grid grid-cols-[minmax(0,5.5rem)_1fr_2.5rem] items-center gap-3">
             <span className="truncate" title={name}>{name || 'Not identified'}</span><Meter part={n} whole={most} /><span className="mono text-right font-semibold">{n}</span>
           </li>
         ))}
@@ -66,28 +66,27 @@ export function AddressMap({ devices: p, networks }: { devices: Page<Device>; ne
   // The network scanned last comes first, and in it the fullest range.
   const keys = [...ranges.keys()].sort((a, b) => (net(b)?.last_run_at ?? '').localeCompare(net(a)?.last_run_at ?? '') || (ranges.get(b)?.length ?? 0) - (ranges.get(a)?.length ?? 0));
   const key = ranges.has(picked) ? picked : keys[0];
-  if (!key) return <Empty title="No devices yet" />;
-  const base = key.split(' ')[1] ?? '';
-  const here = ranges.get(key) ?? [];
+  const base = key?.split(' ')[1];
+  const here = (key && ranges.get(key)) || [];
   const at = new Map(here.map((d) => [Number(d.address.split('.')[3]), d]));
   const up = here.filter(answered).length;
   const nameOf = (k: string) => `${k.split(' ')[1] ?? ''}.0 to .255${net(k)?.name ? `, ${net(k)?.name ?? ''}` : networks.length > 1 ? ` on ${net(k)?.identity.interface ?? 'another network'}` : ''}`;
   return (
     <div className="px-4 py-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="font-medium">{[up && `${up} answered`, here.length > up && `${here.length - up} without a current answer`].filter(Boolean).join(', ')}</p>
+        <p className="font-bold">{!key ? 'No address has answered yet' : [up && `${up} answered`, here.length > up && `${here.length - up} without a current answer`].filter(Boolean).join(', ')}</p>
         {keys.length > 1 ? (
           <select aria-label="Address range" value={key} onChange={(e) => { setPicked(e.target.value); }} className="mono min-h-9 max-w-full border border-control bg-panel px-2 text-sm">
             {keys.map((k) => <option key={k} value={k}>{nameOf(k)}</option>)}
           </select>
-        ) : <span className="mono text-soft">{nameOf(key)}</span>}
+        ) : key && <span className="mono">{nameOf(key)}</span>}
       </div>
-      <div aria-hidden="true" className="grid grid-cols-16 gap-1 sm:grid-cols-32 sm:gap-[3px]">
+      <div aria-hidden="true" className="grid grid-cols-16 gap-0.5 sm:grid-cols-32">
         {Array.from({ length: 256 }, (_, i) => {
           const d = at.get(i);
           const look = 'block aspect-square ';
           return d ? <a key={i} tabIndex={-1} href={to('devices', { at: d.address, network: d.network_id })} title={`${d.address}${d.label ? `, ${d.label}` : ''}: ${answered(d) ? 'answered' : 'no current answer'}`} className={`${look} hover:outline-2 hover:outline-offset-1 hover:outline-ink ${answered(d) ? 'bg-accent' : 'border-2 border-accent'}`} />
-            : <span key={i} title={`${base}.${i}: nothing recorded`} className={`${look} bg-track`} />;
+            : <span key={i} title={base && `${base}.${i}: nothing recorded`} className={`${look} bg-track`} />;
         })}
       </div>
       <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-soft">

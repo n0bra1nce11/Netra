@@ -46,7 +46,7 @@ function Graph({ net, devices, chosen, onChoose }: { net: TopologyNetwork; devic
               onClick={() => { onChoose(d.id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChoose(d.id); } }}>
               <rect data-node x="540" y={y(i) - 19} width="310" height="38" className={on ? 'fill-accent-wash stroke-accent' : 'fill-sunken stroke-line'} strokeWidth={on ? 2 : 1} />
               <circle cx="556" cy={y(i)} r="4.5" strokeWidth="2" className={d.state === 'reachable' ? 'fill-accent stroke-accent' : 'fill-transparent stroke-control'} />
-              <text x="570" y={y(i) + 4} className="fill-ink font-medium">{name}</text>{' '}
+              <text x="570" y={y(i) + 4} className="fill-ink font-semibold">{name}</text>{' '}
               <text x="838" y={y(i) + 4} textAnchor="end" className="fill-soft font-mono text-[12px]">{ports}</text>
             </g>
           );
@@ -65,7 +65,7 @@ function Chosen({ device: d }: { device: Device }) {
   const services = all.data?.items.filter((s) => s.device_id === d.id) ?? [];
   const pages = ends.data?.items.filter((e) => e.device_id === d.id) ?? [];
   return (
-    <div className="grid gap-5 border-t border-line bg-sunken px-4 py-4 md:grid-cols-2" aria-live="polite">
+    <div className="grid gap-3.5 border-t border-line bg-sunken px-4 py-4 md:grid-cols-2" aria-live="polite">
       <div><h3 className="mb-2">{d.label || d.address}</h3><Facts rows={[['Address', <DeviceLink address={d.address} network={d.network_id}>{d.address}</DeviceLink>], ['State', <Host state={d.state} />], ['MAC address', d.mac && <span className="mono">{d.mac}</span>], ['Last seen', when(d.last_seen)]]} /></div>
       <div>
         <h3 className="mb-2">Services and pages</h3>
@@ -116,10 +116,10 @@ export function NetworkMap() {
   return (
     <>
       <Heading title="Network map">A picture of each network and the devices seen on it. Choose a device to see what it offers.</Heading>
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <Notice>This is a logical view. It does not show cables, switches or access points, because a scan cannot see them. A dashed line means that the device did not answer the latest scan, or that the scan did not try it.</Notice>
         <Problem text={list.error} />
-        {!list.data ? !list.error && <Loading /> : !list.data.networks.length ? <Panel><Empty title="No networks yet">A network appears here after its first scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty></Panel> : list.data.networks.map((n) => <Network key={n.id} net={n} onSaved={list.reload} />)}
+        {!list.data ? !list.error && <Loading /> : !list.data.networks.length ? <Panel><Empty title="No networks yet">A network appears here after its first scan. <a className="text-accent" href="#/scans">Prepare a scan</a></Empty></Panel> : list.data.networks.map((n) => <Network key={n.id} net={n} onSaved={list.reload} />)}
       </div>
     </>
   );

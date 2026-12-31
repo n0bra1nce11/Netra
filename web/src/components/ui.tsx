@@ -13,7 +13,7 @@ export function Button({ tone = 'plain', className = '', ...p }: ComponentProps<
   return (
     <button
       type="button"
-      className={`inline-flex min-h-9 items-center justify-center gap-2 border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
+      className={`inline-flex min-h-8 items-center justify-center gap-2 border px-3 py-1 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
       {...p}
     />
   );
@@ -24,7 +24,7 @@ export function Panel({ title, actions, note, children }: { title?: string; acti
   return (
     <section aria-labelledby={title ? id : undefined} className="min-w-0 overflow-hidden border border-line bg-panel">
       {(title ?? actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line px-4 py-2">
           <div className="min-w-0">
             {title && <h2 id={id} className="break-words"><span aria-hidden="true" className="text-accent">$ </span>{title}</h2>}
             {note && <p className="text-sm text-soft">{note}</p>}
@@ -73,8 +73,8 @@ export function Loading() {
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="px-4 py-10 text-center">
-      <p className="font-medium">{title}</p>
+    <div className="px-4 py-7 text-center text-sm">
+      <p className="font-semibold">{title}</p>
       {children && <p className="mx-auto mt-1 max-w-md text-sm text-soft">{children}</p>}
     </div>
   );
@@ -87,7 +87,7 @@ function Field({ label, hint, children }: { label: string; hint?: string | undef
   const hintId = hint ? id + 'h' : undefined;
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1 block text-sm font-medium">{label}</label>
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold">{label}</label>
       {children(id, hintId)}
       {hint && <p id={hintId} className="mt-1 text-xs text-soft">{hint}</p>}
     </div>
@@ -176,7 +176,7 @@ export function Table<T extends { id: string }>({ name, columns, rows }: { name:
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line text-xs text-soft">
           <tr>
-            {columns.map((c) => <th key={c.head} scope="col" className={`px-4 py-2 font-medium whitespace-nowrap ${c.wide ? 'hidden lg:table-cell' : ''}`}>{c.head}</th>)}
+            {columns.map((c) => <th key={c.head} scope="col" className={`px-4 py-2 font-semibold whitespace-nowrap ${c.wide ? 'hidden lg:table-cell' : ''}`}>{c.head}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-line">

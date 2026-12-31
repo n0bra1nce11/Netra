@@ -76,7 +76,7 @@ function Review({ draft, plan, onClose, onDone }: { draft: Draft; plan: Plan; on
         ['Routed', plan.routed ? 'Some addresses are behind a gateway' : undefined],
       ]} />
       <details className=" border border-line px-3 py-2 text-sm">
-        <summary className="font-medium">Every address{plan.excluded?.length ? ` and ${plan.excluded.length} left out` : ''}</summary>
+        <summary className="font-semibold">Every address{plan.excluded?.length ? ` and ${plan.excluded.length} left out` : ''}</summary>
         <p className="mono mt-2 max-h-40 overflow-y-auto" tabIndex={0} role="region" aria-label="Addresses">{plan.targets.map((t) => t.address).join(', ')}</p>
         {plan.excluded?.length ? <ul className="mt-2 max-h-32 overflow-y-auto text-soft">{plan.excluded.map((x) => <li key={x.address}><span className="mono">{x.address}</span>: {x.reason}</li>)}</ul> : null}
       </details>
@@ -132,7 +132,7 @@ function ScopeForm({ onPreview }: { onPreview: (d: Draft, p: Plan) => void }) {
         <Input label="Scope name" value={name} maxLength={100} onChange={(e) => { setName(e.target.value); }} hint="Scans with the same name and profile are compared with each other." />
       </div>
       <details className=" border border-line px-3 py-2">
-        <summary className="text-sm font-medium">Ports, exclusions and host names</summary>
+        <summary className="text-sm font-semibold">Ports, exclusions and host names</summary>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <Input label="Own ports" value={custom} onChange={(e) => { setCustom(e.target.value); }} placeholder="80, 8000-8010" hint="Replaces the ports of the profile." />
           <Input label="Leave out" value={exclusions} onChange={(e) => { setExclusions(e.target.value); }} placeholder="10.0.0.1" hint="Addresses never to contact." />
@@ -163,7 +163,7 @@ function Approvals({ version }: { version: number }) {
     <>
       {act.error && !revoking && <div className="p-4"><Problem text={act.error} /></div>}
       <Table name="Approvals" rows={list.data.approvals} columns={[
-        { head: 'Scope', cell: (a) => <><span className="font-medium">{a.plan.name || 'Unnamed scope'}</span><span className="block text-xs text-soft">{count(a.plan.targets.length, 'address', 'addresses')}, {count(a.plan.ports.length, 'port')}, profile {a.plan.profile || 'custom'}</span></> },
+        { head: 'Scope', cell: (a) => <><span className="font-semibold">{a.plan.name || 'Unnamed scope'}</span><span className="block text-xs text-soft">{count(a.plan.targets.length, 'address', 'addresses')}, {count(a.plan.ports.length, 'port')}, profile {a.plan.profile || 'custom'}</span></> },
         { head: 'Network', wide: true, cell: (a) => <span className="mono">{a.plan.network.prefix} on {a.plan.network.interface}</span> },
         { head: 'Validity', cell: (a) => a.revoked ? <State look="neutral">Revoked</State> : valid(a) ? <><State look="good">Valid</State><span className="block text-xs text-soft">until {when(a.expires_at)}</span></> : <State look="neutral">Expired</State> },
         { head: 'Actions', cell: (a) => valid(a) ? (
@@ -188,14 +188,14 @@ export function Scans() {
     <>
       <Heading title="New scan">Choose what to look at, read exactly what would be sent, then approve it.</Heading>
       <Jobs />
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <Problem text={problem} />
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <Panel title="What to scan"><ScopeForm onPreview={(draft, plan) => { setProblem(undefined); setReview({ draft, plan }); }} /></Panel>
         <Panel title="How a scan works">
           <ol className="space-y-4 px-4 py-4 text-sm">
             {[['Choose', 'You name the interface and the private addresses.'], ['Preview', 'You read every address, port and limit. Nothing is sent.'], ['Approve', 'You state that you are authorised. Only then does Netra connect.'], ['Review', 'You see what answered, what changed and what to check.']].map(([t, d], i) => (
-              <li key={t} className="flex gap-3"><span aria-hidden="true" className="grid size-6 shrink-0 place-items-center border border-accent text-xs font-semibold text-accent">{i + 1}</span><span><span className="block font-medium">{t}</span><span className="block text-soft">{d}</span></span></li>
+              <li key={t} className="flex gap-3"><span aria-hidden="true" className="grid size-6 shrink-0 place-items-center border border-accent text-xs font-semibold text-accent">{i + 1}</span><span><span className="block font-semibold">{t}</span><span className="block text-soft">{d}</span></span></li>
             ))}
           </ol>
         </Panel>

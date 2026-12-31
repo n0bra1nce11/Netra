@@ -59,10 +59,10 @@ export function Schedules() {
     <>
       <Heading title="Scheduled scans" actions={<Button onClick={() => { setEditing({}); }}>Add a schedule</Button>}>Repeat approved scans and notice changes while Netra runs.</Heading>
       <Jobs />
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-panel px-4 py-4">
           <div>
-            <p className="font-medium"><State look={on ? 'good' : 'open'}>{on ? 'Schedules are running' : 'Schedules are not running'}</State></p>
+            <p className="font-semibold"><State look={on ? 'good' : 'open'}>{on ? 'Schedules are running' : 'Schedules are not running'}</State></p>
             <p className="mt-0.5 max-w-xl text-sm text-soft">{on ? `Since ${when(status?.monitoring_since)}. You can close this page. It goes on until you stop it or this computer shuts off, on most systems also after you log out.` : 'Nothing is scanned by itself. Netra never starts on login.'}</p>
           </div>
           <Button tone={on ? 'plain' : 'main'} disabled={act.busy || !status} onClick={() => void act.run(async () => { await send('POST', on ? '/monitor/stop' : '/monitor/start'); reload(); })}>{on ? 'Stop schedules' : 'Start schedules'}</Button>
@@ -71,7 +71,7 @@ export function Schedules() {
         <Panel title="Schedules">
           {list.error ? <div className="p-4"><Problem text={list.error} /></div> : !list.data ? <Loading /> : !list.data.schedules.length ? <Empty title="No schedules yet">A schedule repeats one approved plan. It pauses if the network, the route or the approval changes.</Empty> : (
             <Table name="Schedules" rows={list.data.schedules} columns={[
-              { head: 'Schedule', cell: (s) => <><span className="font-medium">{s.name}</span><span className="block text-xs text-soft">every {duration(s.interval_ns)}</span></> },
+              { head: 'Schedule', cell: (s) => <><span className="font-semibold">{s.name}</span><span className="block text-xs text-soft">every {duration(s.interval_ns)}</span></> },
               { head: 'State', cell: (s) => <><State look={s.state === 'enabled' ? 'good' : s.state === 'paused' ? 'warning' : 'neutral'}>{{ enabled: 'Enabled', paused: 'Paused', disabled: 'Disabled' }[s.state]}</State>{s.reason && <span className="block text-xs">{s.reason}</span>}</> },
               { head: 'Last result', wide: true, cell: (s) => <>{s.last_result || 'Not run yet'}{s.last_run_at && <span className="block text-xs text-soft">{when(s.last_run_at)}</span>}</> },
               { head: 'Next', cell: (s) => <>{when(s.next_run_at)}{s.missed > 0 && <span className="block text-xs text-soft">{count(s.missed, 'scan')} missed</span>}</> },
@@ -86,7 +86,7 @@ export function Schedules() {
         {events.data?.events.length ? (
           <Panel title="What happened">
             <ul className="max-h-80 divide-y divide-line overflow-y-auto" tabIndex={0} aria-label="What happened">
-              {events.data.events.map((e, i) => <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm"><span className="w-52 text-soft">{when(e.at)}</span><span className="font-medium">{names.get(e.schedule_id) ?? 'Deleted schedule'}</span><span>{e.event}</span>{e.detail && <span className="text-soft">{e.detail}</span>}</li>)}
+              {events.data.events.map((e, i) => <li key={i} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm"><span className="w-52 text-soft">{when(e.at)}</span><span className="font-semibold">{names.get(e.schedule_id) ?? 'Deleted schedule'}</span><span>{e.event}</span>{e.detail && <span className="text-soft">{e.detail}</span>}</li>)}
             </ul>
           </Panel>
         ) : null}

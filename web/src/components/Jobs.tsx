@@ -21,7 +21,7 @@ function Outcome({ job: j, runId, onDismiss }: { job: Job; runId: string; onDism
   return (
     <section role="status" aria-label={title} className="flex flex-wrap items-center justify-between gap-3 border border-line border-l-4 border-l-accent bg-panel px-4 py-3 text-sm">
       <div className="min-w-0">
-        <p><span className="font-medium">{title}</span> <span className="text-soft">{run.scope_name || run.profile}, {when(run.finished_at)}{j.state === 'completed' ? '' : '. What it did not reach is unknown.'}</span></p>
+        <p><span className="font-semibold">{title}</span> <span className="text-soft">{run.scope_name || run.profile}, {when(run.finished_at)}{j.state === 'completed' ? '' : '. What it did not reach is unknown.'}</span></p>
         <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
           <li><PageLink page="devices" narrow={{ network: run.network_id }}>{count(answered, 'device')} answered</PageLink></li>
           {changes && <li>{run.compared_with ? <PageLink page="changes" narrow={{ run: run.id }}>{count(changes.total, 'change')}</PageLink> : <span className="text-soft">There is no earlier scan to compare with</span>}</li>}
@@ -52,7 +52,7 @@ export function Jobs() {
       <Problem text={stop.error} />
       {failed.map((j) => (
         <div key={j.id} role="alert" className="flex flex-wrap items-center justify-between gap-3 border border-critical bg-panel px-3 py-2 text-sm">
-          <span className="min-w-0 break-words"><span className="font-medium">A scan {j.state === 'failed' ? 'failed' : 'was cancelled before it began'}, {when(j.finished_at)}.</span> {j.error}</span>
+          <span className="min-w-0 break-words"><span className="font-semibold">A scan {j.state === 'failed' ? 'failed' : 'was cancelled before it began'}, {when(j.finished_at)}.</span> {j.error}</span>
           <Button onClick={() => { dismiss(j.id); }}>Dismiss</Button>
         </div>
       ))}
@@ -62,7 +62,7 @@ export function Jobs() {
         return (
           <div key={j.id} className=" border border-line bg-panel px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm"><span className="font-medium">{j.kind === 'scan' ? 'Scan in progress' : 'Scheduled scan in progress'}</span> <span className="text-soft">{j.attempted} of {j.planned} attempts, {j.found} open so far</span></p>
+              <p className="text-sm"><span className="font-semibold">{j.kind === 'scan' ? 'Scan in progress' : 'Scheduled scan in progress'}</span> <span className="text-soft">{j.attempted} of {j.planned} attempts, {j.found} open so far</span></p>
               <Button disabled={stop.busy} onClick={() => void stop.run(async () => { await send('POST', `/jobs/${encodeURIComponent(j.id)}/cancel`); refresh(); })}>Cancel scan</Button>
             </div>
             <div role="progressbar" aria-label="Attempts made" aria-valuemin={0} aria-valuemax={j.planned} aria-valuenow={j.attempted} className="segments mt-2.5 h-3 overflow-hidden bg-track">

@@ -1,16 +1,42 @@
 @import 'tailwindcss' source('../');
 
-/* A terminal on night watch: one monospaced face, square corners, dashed rules
-   and bars made of segments. Near-black surfaces, one cyan for what can be acted
-   on and what answered, and state colours that always come with a shape and a
-   word. Dark comes first; light has the same roles. */
+/* A terminal: one monospaced face, square corners, dashed rules and bars made of
+   segments. Green on black, one bright green for what can be acted on and what
+   answered, and state colours that always come with a shape and a word. The
+   night watch and the light theme have the same roles in other colours. */
 :root {
+  color-scheme: dark;
+  --c-page: #050805;
+  --c-panel: #070c08;
+  --c-sunken: #0a120c;
+  --c-track: #142218;
+  --c-line: #24402c;
+  --c-control: #5b8f69;
+  --c-ink: #c9f5d3;
+  --c-soft: #83b592;
+  --c-accent: #4be37a;
+  --c-accent-ink: #03140a;
+  --c-accent-wash: #10271a;
+  --c-rail: #050805;
+  --c-rail-ink: #83b592;
+  --c-rail-on: #10271a;
+  --c-rail-line: #24402c;
+  --c-signal: #4be37a;
+  --c-bright: #d8ffe1;
+  --c-badge: #ffd24a;
+  --c-good: #4be37a;
+  --c-warning: #ffd24a;
+  --c-serious: #ff7f5c;
+  --c-critical: #ff5f5f;
+  --c-neutral: #7ea58a;
+}
+:root[data-theme='night'] {
   color-scheme: dark;
   --c-page: #080d12;
   --c-panel: #0f161d;
   --c-sunken: #0b1117;
   --c-track: #1c2731;
-  --c-line: #1f2b36;
+  --c-line: #2a3b49;
   --c-control: #5f7686;
   --c-ink: #e6eef4;
   --c-soft: #9aaebc;
@@ -20,7 +46,10 @@
   --c-rail: #060a0e;
   --c-rail-ink: #a9bcc8;
   --c-rail-on: #11222c;
-  --c-rail-line: #1a2630;
+  --c-rail-line: #2a3b49;
+  --c-signal: #45cbe8;
+  --c-bright: #f0f8fc;
+  --c-badge: #f5b83d;
   --c-good: #35c46a;
   --c-warning: #f5b83d;
   --c-serious: #ff8a4c;
@@ -29,26 +58,29 @@
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --c-page: #eff3f6;
+  --c-page: #eef4ef;
   --c-panel: #ffffff;
-  --c-sunken: #f5f8fa;
-  --c-track: #dfe7ed;
-  --c-line: #d3dde5;
-  --c-control: #71899a;
-  --c-ink: #0d1c27;
-  --c-soft: #475d6c;
-  --c-accent: #086583;
+  --c-sunken: #f4f9f5;
+  --c-track: #dbe8de;
+  --c-line: #bdd2c3;
+  --c-control: #5f8069;
+  --c-ink: #0b2413;
+  --c-soft: #42604c;
+  --c-accent: #0b6b34;
   --c-accent-ink: #ffffff;
-  --c-accent-wash: #dbecf3;
-  --c-rail: #0b151d;
-  --c-rail-ink: #b4c6d1;
-  --c-rail-on: #162a36;
-  --c-rail-line: #1d2d39;
+  --c-accent-wash: #dcf1e2;
+  --c-rail: #07130b;
+  --c-rail-ink: #9cc4a8;
+  --c-rail-on: #12301c;
+  --c-rail-line: #24402c;
+  --c-signal: #4be37a;
+  --c-bright: #d8ffe1;
+  --c-badge: #ffd24a;
   --c-good: #17994a;
   --c-warning: #d99208;
   --c-serious: #e2662a;
   --c-critical: #d1343d;
-  --c-neutral: #738998;
+  --c-neutral: #6d8875;
 }
 
 @theme inline {
@@ -68,16 +100,16 @@
   --color-rail-ink: var(--c-rail-ink);
   --color-rail-on: var(--c-rail-on);
   --color-rail-line: var(--c-rail-line);
-  --color-signal: #45cbe8;
-  --color-signal-ink: #04222b;
-  --color-bright: #f0f8fc;
-  --color-badge: #f5b83d;
+  --color-signal: var(--c-signal);
+  --color-bright: var(--c-bright);
+  --color-badge: var(--c-badge);
   --color-good: var(--c-good);
   --color-warning: var(--c-warning);
   --color-serious: var(--c-serious);
   --color-critical: var(--c-critical);
   --color-neutral: var(--c-neutral);
   --color-transparent: transparent;
+  --text-sm: 0.8125rem;
   --font-mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'DejaVu Sans Mono', monospace;
 }
 
@@ -86,13 +118,13 @@
     scroll-padding-top: 5rem; /* the bar at the top must not cover what has the focus */
   }
   body {
-    @apply bg-page text-ink font-mono text-[14px] leading-normal antialiased;
+    @apply bg-page text-ink font-mono text-sm leading-normal antialiased;
   }
   h1 {
-    @apply text-2xl font-semibold text-balance;
+    @apply text-[25px] leading-snug font-bold text-balance;
   }
   h2 {
-    @apply text-[15px] font-semibold;
+    @apply text-[15px] font-bold;
   }
   h3 {
     @apply text-sm font-semibold;
@@ -114,7 +146,19 @@
     outline-color: var(--color-signal);
   }
   dialog::backdrop {
-    background: rgb(2 6 9 / 72%);
+    background: rgb(0 0 0 / 74%);
+  }
+  /* A link among other words is underlined; one that stands alone is not. */
+  a {
+    text-underline-offset: 3px;
+  }
+  a:hover,
+  p a {
+    text-decoration-line: underline;
+  }
+  nav a:hover,
+  a.plain:hover {
+    text-decoration-line: none;
   }
   button:not(:disabled),
   summary {

@@ -458,3 +458,22 @@ test('the address map tells what answered from what did not, in words too', asyn
   await userEvent.selectOptions(screen.getByLabelText('Address range'), 'm 10.0.1');
   expect(await screen.findByText('1 answered')).toBeTruthy();
 });
+
+test('the colours of the night watch can be chosen instead of the terminal', async () => {
+  fakeServer(everything);
+  open('/settings');
+  await userEvent.selectOptions(await screen.findByLabelText('Theme'), 'Night watch');
+  expect(document.documentElement.dataset['theme']).toBe('night');
+  await userEvent.click(screen.getByRole('button', { name: 'Use light colours' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Use dark colours' }));
+  expect(document.documentElement.dataset['theme']).toBe('night'); // the switch goes back to the dark theme one had
+});
+
+test('before the first scan the overview shows where everything will be, and how to begin', async () => {
+  const none = { body: page([]) };
+  fakeServer({ ...everything, 'GET /runs': none, 'GET /devices': none, 'GET /services': none, 'GET /endpoints': none, 'GET /findings': none, 'GET /changes': none, 'GET /networks': { body: { networks: [] } }, 'GET /summary': { body: { services: [], levels: {} } } });
+  open('/overview');
+  expect((await screen.findByRole('link', { name: 'Prepare the first scan' })).getAttribute('href')).toBe('#/scans');
+  expect(await screen.findByText('No address has answered yet')).toBeTruthy();
+  for (const name of ['Open services', 'Worth a look', 'Latest changes', 'Latest scans']) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
+});

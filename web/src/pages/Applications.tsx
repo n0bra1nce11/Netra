@@ -36,7 +36,7 @@ function Edit({ app, onClose, onSaved }: { app: Application | undefined; onClose
       <Input label="Tags" value={x.tags} hint="Separated by commas" onChange={(e) => { setX({ ...x, tags: e.target.value }); }} />
       <Check label="Bookmark" checked={x.bookmarked} onChange={(e) => { setX({ ...x, bookmarked: e.target.checked }); }} />
       <Problem text={act.error} />
-      {app && history.data?.entries.length ? <details className="text-sm"><summary className="font-medium">History</summary><ul className="mt-1 text-soft">{history.data.entries.slice(0, 50).map((h, i) => <li key={i}>{when(h.at)}: {h.action} {h.detail}</li>)}</ul></details> : null}
+      {app && history.data?.entries.length ? <details className="text-sm"><summary className="font-semibold">History</summary><ul className="mt-1 text-soft">{history.data.entries.slice(0, 50).map((h, i) => <li key={i}>{when(h.at)}: {h.action} {h.detail}</li>)}</ul></details> : null}
     </Dialog>
   );
 }
@@ -70,7 +70,7 @@ function EndpointDetails({ endpoint: e, links, onClose, onChanged }: { endpoint:
   const c = e.web.certificate;
   const act = useAction();
   return (
-    <Dialog wide title="Web endpoint" onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex min-h-9 items-center bg-accent px-3 text-sm font-medium text-accent-ink">Open in a new tab</a>}</>}>
+    <Dialog wide title="Web endpoint" onClose={onClose} footer={<><Button onClick={onClose}>Close</Button>{url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={onClose} className="inline-flex min-h-9 items-center bg-accent px-3 text-sm font-semibold text-accent-ink">Open in a new tab</a>}</>}>
       <p className="mono text-lg break-all">{e.url}</p>
       {url && <Notice>This opens a page of your network in your browser. Netra saw it at {when(e.last_seen)}; what is there now can be different.</Notice>}
       {!url && <Notice>This address does not match what was observed, so it cannot be opened from here.</Notice>}
@@ -120,12 +120,12 @@ export function Applications() {
         Your own directory: which web endpoints belong to which application, who owns it and where it runs.
       </Heading>
       <Narrowed page="applications" by={narrow} />
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         {!narrow.at && <Panel title="Directory">
           <Listing list={apps} onMove={setAppOffset} empty={<Empty title={search ? 'No application matches' : 'No applications yet'}>{search ? undefined : 'Add one, then assign the web endpoints that belong to it. Netra never groups them by itself.'}</Empty>}>
             {() => (
               <Table name="Directory" rows={sorted} columns={[
-                { head: 'Name', cell: (a) => <><span className="font-medium">{a.name}</span>{a.bookmarked && <span className="text-xs text-soft"> (bookmarked)</span>}{a.description && <span className="block text-xs text-soft">{a.description}</span>}</> },
+                { head: 'Name', cell: (a) => <><span className="font-semibold">{a.name}</span>{a.bookmarked && <span className="text-xs text-soft"> (bookmarked)</span>}{a.description && <span className="block text-xs text-soft">{a.description}</span>}</> },
                 { head: 'Owner', cell: (a) => [a.owner, a.team].filter(Boolean).join(', ') || <span className="text-soft">Not recorded</span> },
                 { head: 'Tags', wide: true, cell: (a) => a.tags?.join(', ') || '–' },
                 { head: 'Endpoints', cell: (a) => <>{count(a.links.length, 'endpoint')}{a.links.some((l) => l.needs_confirmation) && <span className="block"><State look="warning">Confirm again</State></span>}</> },
@@ -135,10 +135,10 @@ export function Applications() {
           </Listing>
         </Panel>}
         <Panel title="Web endpoints" note="Root pages that answered a scan. Titles are what the pages say about themselves.">
-          <Listing list={ends} onMove={setOffset} empty={<Empty title={search ? 'No endpoint matches' : 'No web endpoints yet'}>{search ? undefined : <>They appear here after a scan finds web servers. <a className="text-accent underline" href="#/scans">Prepare a scan</a></>}</Empty>}>
+          <Listing list={ends} onMove={setOffset} empty={<Empty title={search ? 'No endpoint matches' : 'No web endpoints yet'}>{search ? undefined : <>They appear here after a scan finds web servers. <a className="text-accent" href="#/scans">Prepare a scan</a></>}</Empty>}>
             {(items) => (
               <Table name="Web endpoints" rows={items} columns={[
-                { head: 'Endpoint', cell: (e) => <><span className="font-medium">{e.web.title || 'No title'}</span><span className="mono block text-xs break-all text-soft">{e.url}</span></> },
+                { head: 'Endpoint', cell: (e) => <><span className="font-semibold">{e.web.title || 'No title'}</span><span className="mono block text-xs break-all text-soft">{e.url}</span></> },
                 { head: 'State', cell: (e) => <Port state={e.state} /> },
                 { head: 'Application', cell: (e) => links[e.id]?.map((l) => <span key={l.app.id} className="block">{l.app.name}{l.environment && <span className="text-soft">, {l.environment}</span>}{l.stale && <State look="warning" title="Another device answers at this address since you assigned it.">Confirm again</State>}</span>) ?? <span className="text-soft">{complete ? 'Not assigned' : 'Not known here'}</span> },
                 { head: 'Last seen', wide: true, cell: (e) => when(e.last_seen) },

@@ -96,19 +96,19 @@ export function Runs() {
   return (
     <>
       <Heading title="Past scans" actions={
-        <label className="inline-flex min-h-9 cursor-pointer items-center border border-control bg-panel px-3 text-sm font-medium focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-wash">
+        <label className="inline-flex min-h-9 cursor-pointer items-center border border-control bg-panel px-3 text-sm font-semibold focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-wash">
           Import Nmap XML
           <input type="file" accept=".xml,application/xml,text/xml" className="sr-only" disabled={act.busy} onChange={(e) => { take(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
       }>Every scan with its evidence. Compare two of them, or choose one as the baseline.</Heading>
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         {!removing && <Problem text={act.error} />}
         {imported && <Notice>Imported {count(imported.observations, 'observation')}. They stay separate from live results.{imported.coverage.reason ? ` Note: ${imported.coverage.reason}.` : ''}</Notice>}
         <Panel title="Scans" note="A baseline is the scan you accept as normal. Later differences from it become findings.">
-          <Listing list={runs} onMove={setOffset} empty={<Empty title="No scans yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+          <Listing list={runs} onMove={setOffset} empty={<Empty title="No scans yet"><a className="text-accent" href="#/scans">Prepare a scan</a></Empty>}>
             {(items) => (
               <Table name="Scans" rows={items} columns={[
-                { head: 'Scan', cell: (r) => <><span className="font-medium">{nameOf(r)}</span><span className="block min-w-24 text-xs text-soft">{when(r.started_at)}{r.source === 'import' ? ', imported' : ''}{isBase(r) ? ', baseline' : ''}</span></> },
+                { head: 'Scan', cell: (r) => <><span className="font-semibold">{nameOf(r)}</span><span className="block min-w-24 text-xs text-soft">{when(r.started_at)}{r.source === 'import' ? ', imported' : ''}{isBase(r) ? ', baseline' : ''}</span></> },
                 { head: 'State', cell: (r) => <RunState state={r.state} /> },
                 { head: 'Coverage', wide: true, cell: (r) => <span className="block w-40"><span className="mb-1.5 block">{r.coverage.attempted} of {r.coverage.planned} attempts</span><Meter part={r.coverage.attempted} whole={r.coverage.planned} /></span> },
                 { head: 'Observations', wide: true, cell: (r) => r.observations },

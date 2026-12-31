@@ -27,7 +27,7 @@ export const useNarrow = () => useState(() => parse(location.hash))[0];
  * 10.0.0.5. Records of ports go on with a colon, all others with a new line. */
 export const exactly = (at: string | undefined, then: ':' | '\n') => (at ? at + then : undefined);
 
-const linked = 'text-accent underline';
+const linked = 'text-accent';
 
 /** Leads to the device at an address, if there is one to lead to. */
 export function DeviceLink({ address, network, children }: { address: string; network: string | undefined; children: ReactNode }) {

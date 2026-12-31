@@ -74,7 +74,7 @@ export function ServiceName({ hint }: { hint: Service['hint'] }) {
   const name = [hint.name, hint.product, hint.version].filter(Boolean).join(' ') || 'Not identified';
   return (
     <span>
-      <span className="font-medium">{name}</span>
+      <span className="font-semibold">{name}</span>
       <span className="block text-xs text-soft">{hint.confidence === 'inferred' ? 'Inferred from the port number' : confidence(hint.confidence)}</span>
     </span>
   );

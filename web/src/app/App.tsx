@@ -17,7 +17,7 @@ import { Schedules } from '../pages/Schedules';
 import { Services } from '../pages/Services';
 import { Settings } from '../pages/Settings';
 import { Live, LiveProvider } from './live';
-import { applyTheme, setTheme, useDark } from './theme';
+import { applyTheme, switchTheme, useDark } from './theme';
 
 interface Entry {
   id: string;
@@ -112,7 +112,7 @@ function Shell() {
                       className="group flex min-h-7 items-center gap-2 px-2.5 py-1 text-[13px] focus-visible:-outline-offset-2 aria-[current=page]:font-semibold aria-[current=page]:text-bright">
                       <span aria-hidden="true" className="invisible text-signal group-aria-[current=page]:visible">&gt;</span>
                       {name}{' '}
-                      {badge[p] ? <span className="ml-auto text-badge"><span aria-hidden="true">[</span>{badge[p]}<span aria-hidden="true">]</span></span> : null}
+                      {badge[p] ? <span className="ml-auto font-bold text-badge"><span aria-hidden="true">[</span>{badge[p]}<span aria-hidden="true">]</span></span> : null}
                     </a>
                     <span id={`nav-${p}-about`} hidden>{about}</span>
                   </li>
@@ -127,11 +127,11 @@ function Shell() {
       </header>
       <div className="min-w-0">
       <section aria-label="Shortcuts" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-panel px-4 py-2 md:sticky md:top-0 md:z-10 md:px-8">
-        <p className="text-sm text-soft">{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-medium text-ink">{title}</span></p>
+        <p className="text-sm text-soft">{group ? <>{group} <span aria-hidden="true">/</span> </> : null}<span className="font-semibold text-ink">{title}</span></p>
         <div className="flex items-center gap-2">
           {job && <a href="#/scans" className="inline-flex min-h-9 items-center gap-2 px-2 text-sm text-ink hover:bg-accent-wash"><span aria-hidden="true" className="working size-2 rounded-full bg-accent" />Scanning, <span className="mono">{job.planned ? Math.round((job.attempted / job.planned) * 100) : 0}%</span></a>}
-          <Button aria-label={dark ? 'Use light colours' : 'Use dark colours'} title={dark ? 'Use light colours' : 'Use dark colours'} className="w-9 px-0!" onClick={() => { setTheme(dark ? 'light' : 'dark'); }}><Icon name={dark ? 'light' : 'dark'} /></Button>
-          {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 bg-accent px-3 text-sm font-medium text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
+          <Button aria-label={dark ? 'Use light colours' : 'Use dark colours'} title={dark ? 'Use light colours' : 'Use dark colours'} className="w-9 px-0!" onClick={() => { switchTheme(!dark); }}><Icon name={dark ? 'light' : 'dark'} /></Button>
+          {id !== 'scans' && <a href="#/scans" className="inline-flex min-h-9 items-center gap-1.5 bg-accent px-3 text-sm font-semibold text-accent-ink hover:brightness-110"><Icon name="add" className="size-4" />Scan a network</a>}
         </div>
       </section>
       <main ref={main} tabIndex={-1} className="mx-auto w-full max-w-[90rem] px-4 py-6 outline-none md:px-8">

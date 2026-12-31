@@ -20,7 +20,7 @@ export function Services() {
       <Narrowed page="services" by={narrow} />
       <div className="mb-3"><Problem text={act.error} /></div>
       <Panel>
-        <Listing list={list} onMove={setOffset} empty={search || narrow.at ? <Empty title="Nothing matches">Try an address, a port as :8080, or a product.</Empty> : <Empty title="No services yet">Open ports appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+        <Listing list={list} onMove={setOffset} empty={search || narrow.at ? <Empty title="Nothing matches">Try an address, a port as :8080, or a product.</Empty> : <Empty title="No services yet">Open ports appear here after a scan. <a className="text-accent" href="#/scans">Prepare a scan</a></Empty>}>
           {(items) => (
             <Table name="Services" rows={items} columns={[
               { head: 'Address', cell: (s) => <DeviceLink address={s.address} network={s.network_id}>{`${s.address}:${s.port}`}</DeviceLink> },

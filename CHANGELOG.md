@@ -5,9 +5,9 @@
 A dashboard that is easier to find your way in. Nothing was removed, and the
 command line and stored data are the same.
 
-- A new look in the manner of a terminal: monospaced, square and compact. It is
-  dark at first, with a light theme one click away, and a bar at the top shows a
-  scan at work
+- A new look in the manner of a terminal: green on black, monospaced, square and
+  compact. Settings also offer the cooler colours of the night watch and a light
+  theme, and a bar at the top shows a scan at work
 - The overview has a map of the addresses that answered, findings by level, the
   most common open services and how complete each scan was
 - The menu is grouped by what you want to do: Scan, My network and Review. Each

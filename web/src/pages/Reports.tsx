@@ -44,9 +44,9 @@ export function Reports() {
   return (
     <>
       <Heading title="Reports">Export the evidence of chosen scans. What is private stays out unless you include it.</Heading>
-      <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem]">
+      <div className="grid items-start gap-3.5 lg:grid-cols-[1fr_20rem]">
         <Panel title="Scans to include" note="Up to 10">
-          <Listing list={runs} onMove={setOffset} empty={<Empty title="No scans yet"><a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+          <Listing list={runs} onMove={setOffset} empty={<Empty title="No scans yet"><a className="text-accent" href="#/scans">Prepare a scan</a></Empty>}>
             {(items) => (
               <ul className="divide-y divide-line">
                 {items.map((r) => (
@@ -74,7 +74,7 @@ export function Reports() {
       {preview && (
         <div className="mt-5" aria-live="polite">
           <Panel title="Preview" note={`${count(preview.runs?.length ?? 0, 'scan')}, ${count(preview.observations?.length ?? 0, 'observation')}, ${count(preview.findings?.length ?? 0, 'finding')}, ${count(preview.changes?.length ?? 0, 'change')}${preview.applications?.length ? `, ${count(preview.applications.length, 'application')}` : ''}`}>
-            <div className="grid gap-5 px-4 py-4 md:grid-cols-2">
+            <div className="grid gap-3.5 px-4 py-4 md:grid-cols-2">
               <div><h3 className="mb-1">Observations</h3><ul className="text-sm">{preview.observations?.slice(0, 12).map((o) => <li key={o.id} className="break-words"><span className="mono">{where({ address: o.address, port: o.port ?? 0, hostname: o.hostname ?? '' })}</span> {o.service?.name ?? o.web?.title ?? ''}</li>)}</ul></div>
               <div><h3 className="mb-1">Findings</h3><ul className="space-y-1 text-sm">{preview.findings?.slice(0, 12).map((f) => <li key={f.id + f.run_id} className="flex flex-wrap justify-between gap-2"><span>{f.title} <span className="mono text-soft">{where(f)}</span></span><LevelMark level={f.level} /></li>)}</ul></div>
             </div>

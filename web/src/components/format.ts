@@ -4,6 +4,12 @@ export function when(t: string | undefined) {
   return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A time in few characters, for where the full one stands in the title. */
+export function brief(t: string | undefined) {
+  const d = new Date(t ?? '');
+  return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 export function duration(ns: number) {
   if (ns < 1e9) return 'less than a second';
   const s = Math.round(ns / 1e9);

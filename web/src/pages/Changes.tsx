@@ -20,7 +20,7 @@ export function Changes() {
         What is different from the scan before. A difference is reported only where both scans looked. To compare any two scans, see <PageLink page="runs">Past scans</PageLink>.
       </Heading>
       <Narrowed page="changes" by={narrow} />
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <Problem text={act.error} />
         <Panel>
           <Listing list={list} onMove={setOffset} empty={search || narrow.at || narrow.run ? <Empty title="No changes here" /> : <Empty title="No changes yet">Scan the same scope again to see what changed.</Empty>}>

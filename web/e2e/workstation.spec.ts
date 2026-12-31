@@ -272,7 +272,7 @@ test('an export keeps private details out unless they are included', async () =>
   }
 });
 
-for (const theme of ['light', 'dark'] as const) {
+for (const theme of ['light', 'night', 'dark'] as const) {
   test(`every page is accessible and fits narrow and wide windows, ${theme}`, async () => {
     await go(page, 'Settings');
     await page.getByLabel('Theme').selectOption(theme);

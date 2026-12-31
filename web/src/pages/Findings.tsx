@@ -24,7 +24,7 @@ function Item({ f, onSeen, busy }: { f: Finding; onSeen: () => void; busy: boole
       </div>
       <p className="mt-2 max-w-3xl text-sm">{f.evidence}</p>
       <details className="mt-2 text-sm">
-        <summary className="font-medium text-accent">What this means and what to do</summary>
+        <summary className="font-semibold text-accent">What this means and what to do</summary>
         <div className="mt-2 max-w-3xl"><Facts rows={[['What to do', f.recommendation], ['Matters for', f.applicability], ['Limits', f.limitation], ['Known by', confidence(f.confidence)], ['Observed', `${when(f.observed_at)}${f.occurrences > 1 ? `, in ${f.occurrences} scans` : ''}`], ['Rule', <span className="mono">{f.rule}</span>], ['Scan', <PageLink page="runs" narrow={{ run: f.run_id }}>Show the scan</PageLink>]]} /></div>
       </details>
     </li>
@@ -44,7 +44,7 @@ export function Findings() {
     <>
       <Heading title="Findings" actions={!narrow.at && <Search label="Search findings" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Things worth checking, each with its evidence, its limits and what to do.</Heading>
       <Narrowed page="findings" by={narrow} />
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <Notice>A finding is not a vulnerability, and an empty list does not mean that a network is secure. There is no overall score.</Notice>
         {whole && summary.data && (list.data?.total ?? 0) > 0 && <Panel title="By level"><div className="px-4 py-4"><Levels summary={summary.data} /></div></Panel>}
         <Problem text={act.error} />

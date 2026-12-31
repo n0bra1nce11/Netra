@@ -86,10 +86,10 @@ export function Devices() {
       <Heading title="Devices" actions={!narrow.at && <Search label="Search devices" value={search} onChange={(v) => { setSearch(v); setOffset(0); }} />}>Addresses that answered, or that the operating system knew, on every network you scanned.</Heading>
       <Narrowed page="devices" by={narrow} />
       <Panel>
-        <Listing list={list} onMove={setOffset} empty={search || narrow.at ? <Empty title="Nothing matches">Try a part of an address, a label or a hardware address.</Empty> : <Empty title="No devices yet">They appear here after a scan. <a className="text-accent underline" href="#/scans">Prepare a scan</a></Empty>}>
+        <Listing list={list} onMove={setOffset} empty={search || narrow.at ? <Empty title="Nothing matches">Try a part of an address, a label or a hardware address.</Empty> : <Empty title="No devices yet">They appear here after a scan. <a className="text-accent" href="#/scans">Prepare a scan</a></Empty>}>
           {(items) => (
             <Table name="Devices" rows={items} columns={[
-              { head: 'Address', cell: (d) => <span className="mono font-medium">{d.address}</span> },
+              { head: 'Address', cell: (d) => <span className="mono font-semibold">{d.address}</span> },
               { head: 'Label', cell: (d) => <>{d.label || <span className="text-soft">Not named</span>}{d.reviewed && <span className="block text-xs text-soft">Known to you</span>}</> },
               { head: 'State', cell: (d) => d.superseded ? <State look="neutral">Replaced</State> : <Host state={d.state} /> },
               ...(networks.several ? [{ head: 'Network', cell: (d: Device) => networks.nameOf(d.network_id) }] : []),
