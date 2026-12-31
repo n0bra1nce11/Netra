@@ -139,6 +139,22 @@ well-known software stay. Read a report before you share it.
 
 `--network` takes that name, or the beginning of the ID.
 
+## Places
+
+A place is a site, such as an office. It holds the networks scanned there and
+keeps their records apart from those of other sites.
+
+| Command | What it does |
+|---|---|
+| `netra place list` | places, their networks, and whether you are connected to one |
+| `netra place name PLACE NAME` | changes the name |
+| `netra place move NETWORK PLACE` | puts a network with all its records in another place, or in a new one |
+| `netra place remove PLACE` | removes a place that holds no scans |
+
+`netra scope approve --place Office` says where a network belongs that was not
+scanned before. Without it, the new place is called by its addresses. Lists take
+`--place`, and so does `netra import`.
+
 ## Settings
 
 | Command | What it does |

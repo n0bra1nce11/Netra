@@ -147,7 +147,7 @@ func TestInterruptedScanHidesTheInterface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true})
+	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true}, model.PlaceChoice{})
 	if err != nil {
 		t.Fatal(err)
 	}

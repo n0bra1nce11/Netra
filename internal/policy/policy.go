@@ -247,6 +247,31 @@ func (p *Policy) identity(ctx context.Context, name string) (model.NetworkIdenti
 	return id, src, nil
 }
 
+// Here tells which networks this computer is on now. It reads the kernel's
+// tables and sends nothing.
+func (p *Policy) Here(ctx context.Context) ([]model.Here, error) {
+	ifs, err := p.net.Interfaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []model.Here{}
+	for _, i := range ifs {
+		if !i.Scannable {
+			continue
+		}
+		id, _, err := p.identity(ctx, i.Name)
+		if err != nil {
+			continue // not a network that could be scanned
+		}
+		h := model.Here{Identity: id}
+		if id.Gateway == "" || id.GatewayMAC != "" {
+			h.NetworkID = networkID(id)
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
 // networkID names a network for grouping records. The interface is left out:
 // the same network can be reached through more than one. Without a gateway the
 // interface is all there is to tell two networks apart.

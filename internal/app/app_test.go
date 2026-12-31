@@ -57,7 +57,7 @@ func (l *lab) approve(t *testing.T, targets []string, ports ...uint16) model.App
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: 2 * time.Hour})
+	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: 2 * time.Hour}, model.PlaceChoice{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,12 +136,12 @@ func TestApprovalIsRequired(t *testing.T) {
 	if _, err := l.RunScan(t.Context(), plan.Digest, "", nil); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("%v", err)
 	}
-	if _, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{}); err == nil {
+	if _, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{}, model.PlaceChoice{}); err == nil {
 		t.Error("approved without acknowledgement")
 	}
 	wider := s
 	wider.Targets = []string{"10.77.0.0/24"}
-	if _, err := l.Approve(t.Context(), wider, p, plan.Digest, model.Acknowledgement{Authorized: true}); err == nil {
+	if _, err := l.Approve(t.Context(), wider, p, plan.Digest, model.Acknowledgement{Authorized: true}, model.PlaceChoice{}); err == nil {
 		t.Error("approved a scope that was not the one previewed")
 	}
 	a := l.approve(t, []string{"10.77.0.5"}, 80)
@@ -236,7 +236,7 @@ func TestStartupNoImplicitMonitoring(t *testing.T) {
 	if len(n.Dials()) != 0 {
 		t.Error("a saved schedule ran without being asked to")
 	}
-	got, _ := l.Schedules(t.Context())
+	got, _ := l.Schedules(t.Context(), "")
 	if len(got) != 1 || got[0].ID != s.ID || got[0].State != model.ScheduleEnabled {
 		t.Errorf("%+v", got)
 	}
@@ -286,7 +286,7 @@ func TestImportStaysSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	run, err := l.Import(t.Context(), f)
+	run, err := l.Import(t.Context(), f, "")
 	if err != nil || run.Source != model.SourceImport {
 		t.Fatalf("%+v %v", run, err)
 	}

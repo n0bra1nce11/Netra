@@ -26,9 +26,12 @@ func list[T any](name string, v []T, err error) (any, error) {
 	return object{"schema_version": model.SchemaVersion, name: v}, err
 }
 
+// place is the place a list is narrowed to; without one it has all.
+func place(r *http.Request) string { return r.URL.Query().Get("place") }
+
 func query(r *http.Request) (model.Query, error) {
 	v := r.URL.Query()
-	q := model.Query{Search: v.Get("search"), NetworkID: v.Get("network"), RunID: v.Get("run")}
+	q := model.Query{Search: v.Get("search"), NetworkID: v.Get("network"), RunID: v.Get("run"), PlaceID: place(r)}
 	for name, p := range map[string]*int{"limit": &q.Limit, "offset": &q.Offset} {
 		if s := v.Get(name); s != "" {
 			n, err := strconv.ParseUint(s, 10, 31)
@@ -56,6 +59,7 @@ type scopeRequest struct {
 	Profile model.Profile         `json:"profile"`
 	Digest  string                `json:"digest"`
 	Ack     model.Acknowledgement `json:"acknowledgement"`
+	Place   model.PlaceChoice     `json:"place"`
 }
 
 type scheduleRequest struct {
@@ -132,7 +136,7 @@ func (s *Server) table() []route {
 			return err
 		}),
 		get("networks", func(r *http.Request) (any, error) {
-			v, err := a.Networks(r.Context())
+			v, err := a.Networks(r.Context(), place(r))
 			return list("networks", v, err)
 		}),
 		act("PUT /api/v1/networks/{id}", func(r *http.Request) error {
@@ -144,6 +148,27 @@ func (s *Server) table() []route {
 			}
 			return a.NameNetwork(r.Context(), id(r), x.Name)
 		}),
+		act("PUT /api/v1/networks/{id}/place", func(r *http.Request) error {
+			var x model.PlaceChoice
+			if err := decode(r, &x); err != nil {
+				return err
+			}
+			return a.MoveNetwork(r.Context(), id(r), x)
+		}),
+		get("places", func(r *http.Request) (any, error) {
+			p, here, err := a.Places(r.Context())
+			return object{"schema_version": model.SchemaVersion, "places": p, "here": here}, err
+		}),
+		act("PUT /api/v1/places/{id}", func(r *http.Request) error {
+			var x struct {
+				Name string `json:"name"`
+			}
+			if err := decode(r, &x); err != nil {
+				return err
+			}
+			return a.NamePlace(r.Context(), id(r), x.Name)
+		}),
+		act("DELETE /api/v1/places/{id}", func(r *http.Request) error { return a.RemovePlace(r.Context(), id(r)) }),
 		get("doctor", func(r *http.Request) (any, error) { return list("checks", a.Doctor(r.Context()), nil) }),
 		get("interfaces", func(r *http.Request) (any, error) {
 			v, err := a.Interfaces(r.Context())
@@ -163,10 +188,10 @@ func (s *Server) table() []route {
 			if err := decode(r, &x); err != nil {
 				return nil, err
 			}
-			return a.Approve(r.Context(), x.Scope, x.Profile, x.Digest, x.Ack)
+			return a.Approve(r.Context(), x.Scope, x.Profile, x.Digest, x.Ack, x.Place)
 		}},
 		get("approvals", func(r *http.Request) (any, error) {
-			v, err := a.Approvals(r.Context())
+			v, err := a.Approvals(r.Context(), place(r))
 			return list("approvals", v, err)
 		}),
 		act("POST /api/v1/approvals/{id}/revoke", func(r *http.Request) error { return a.Revoke(r.Context(), id(r)) }),
@@ -183,7 +208,7 @@ func (s *Server) table() []route {
 		get("jobs", func(*http.Request) (any, error) { return list("jobs", a.Jobs(), nil) }),
 		get("jobs/{id}", func(r *http.Request) (any, error) { return a.Job(id(r)) }),
 		act("POST /api/v1/jobs/{id}/cancel", func(r *http.Request) error { return a.CancelJob(id(r)) }),
-		{pattern: "POST /api/v1/import", status: http.StatusCreated, xml: true, h: func(r *http.Request) (any, error) { return a.Import(r.Context(), r.Body) }},
+		{pattern: "POST /api/v1/import", status: http.StatusCreated, xml: true, h: func(r *http.Request) (any, error) { return a.Import(r.Context(), r.Body, place(r)) }},
 
 		get("runs", paged(func(r *http.Request, q model.Query) (model.Page[model.Run], error) {
 			return a.Runs(r.Context(), q)
@@ -195,6 +220,15 @@ func (s *Server) table() []route {
 			return list("observations", v, err)
 		}),
 		act("POST /api/v1/runs/{id}/baseline", func(r *http.Request) error { return a.SetBaseline(r.Context(), id(r)) }),
+		act("PUT /api/v1/runs/{id}/place", func(r *http.Request) error {
+			var x struct {
+				ID string `json:"id"`
+			}
+			if err := decode(r, &x); err != nil {
+				return err
+			}
+			return a.MoveImport(r.Context(), id(r), x.ID)
+		}),
 		get("baselines", func(r *http.Request) (any, error) {
 			v, err := a.Baselines(r.Context())
 			return object{"schema_version": model.SchemaVersion, "baselines": v}, err
@@ -233,9 +267,9 @@ func (s *Server) table() []route {
 		get("endpoints", paged(func(r *http.Request, q model.Query) (model.Page[model.Endpoint], error) {
 			return a.Endpoints(r.Context(), q)
 		})),
-		get("summary", func(r *http.Request) (any, error) { return a.Store.Summary(r.Context()) }),
+		get("summary", func(r *http.Request) (any, error) { return a.Store.Summary(r.Context(), place(r)) }),
 		get("topology", func(r *http.Request) (any, error) {
-			v, err := a.Topology(r.Context())
+			v, err := a.Topology(r.Context(), place(r))
 			return list("networks", v, err)
 		}),
 
@@ -259,7 +293,7 @@ func (s *Server) table() []route {
 			return a.Unlink(r.Context(), id(r), r.PathValue("endpoint"))
 		}),
 		get("suggestions", func(r *http.Request) (any, error) {
-			v, err := a.Suggestions(r.Context())
+			v, err := a.Suggestions(r.Context(), place(r))
 			return list("suggestions", v, err)
 		}),
 		get("history", func(r *http.Request) (any, error) {
@@ -277,11 +311,11 @@ func (s *Server) table() []route {
 		act("POST /api/v1/changes/{id}/acknowledge", func(r *http.Request) error { return a.Acknowledge(r.Context(), "change", id(r)) }),
 
 		get("schedules", func(r *http.Request) (any, error) {
-			v, err := a.Schedules(r.Context())
+			v, err := a.Schedules(r.Context(), place(r))
 			return list("schedules", v, err)
 		}),
 		get("schedules/events", func(r *http.Request) (any, error) {
-			v, err := a.ScheduleEvents(r.Context(), r.URL.Query().Get("schedule"))
+			v, err := a.ScheduleEvents(r.Context(), r.URL.Query().Get("schedule"), place(r))
 			return list("events", v, err)
 		}),
 		{pattern: "POST /api/v1/schedules", status: http.StatusCreated, h: saveSchedule},

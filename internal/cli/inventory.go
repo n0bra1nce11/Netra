@@ -206,7 +206,7 @@ func appCmd() *cobra.Command {
 	})
 	suggest := &cobra.Command{Use: "suggest", Short: "Show endpoints that may belong together; links nothing", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			s, err := a.Suggestions(ctx)
+			s, err := a.Suggestions(ctx, "")
 			if err != nil {
 				return err
 			}

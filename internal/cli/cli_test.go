@@ -297,3 +297,34 @@ func TestAppAPIIndependentOfUI(t *testing.T) {
 		}
 	}
 }
+
+func TestPlaces(t *testing.T) {
+	r := newRig(t)
+	r.serve("10.77.0.5:18080", "Build board")
+	r.run("scan", "--approval", r.approve("--target", "10.77.0.5", "--ports", "18080", "--place", "Office"))
+	if code, out, _ := r.run("place", "list"); code != ExitOK || !strings.Contains(out, "Office") || !strings.Contains(out, "10.77.0.0/24") {
+		t.Errorf("%d %s", code, out)
+	}
+	if code, _, e := r.run("scope", "approve", "--interface", "test0", "--authorized", "--target", "10.77.0.5", "--place", "Home"); code == ExitOK || !strings.Contains(e, "belongs to another place") {
+		t.Errorf("%d %s", code, e)
+	}
+	if code, _, e := r.run("place", "name", "office", "Head office"); code != ExitOK {
+		t.Errorf("%s", e)
+	}
+	var runs model.Page[model.Run]
+	if r.json(&runs, "run", "list", "--place", "head office"); runs.Total != 1 {
+		t.Errorf("%+v", runs)
+	}
+	if code, _, e := r.run("run", "list", "--place", "nowhere"); code == ExitOK || !strings.Contains(e, "netra place list") {
+		t.Errorf("%d %s", code, e)
+	}
+	if code, _, e := r.run("place", "move", "10.77", "Annex"); code == ExitOK {
+		t.Errorf("moved a network that does not exist: %s", e)
+	}
+	if code, _, e := r.run("place", "move", runs.Items[0].NetworkID, "Annex"); code != ExitOK {
+		t.Errorf("%s", e)
+	}
+	if code, _, _ := r.run("place", "remove", "Annex"); code == ExitOK {
+		t.Error("removed a place with a scan")
+	}
+}

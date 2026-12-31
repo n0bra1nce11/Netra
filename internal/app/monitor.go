@@ -73,8 +73,10 @@ func (a *App) StopMonitor() {
 	}
 }
 
-// Schedules lists schedules.
-func (a *App) Schedules(ctx context.Context) ([]model.Schedule, error) { return a.Store.Schedules(ctx) }
+// Schedules lists schedules, of all places if place is empty.
+func (a *App) Schedules(ctx context.Context, place string) ([]model.Schedule, error) {
+	return a.Store.SchedulesIn(ctx, place)
+}
 
 // Schedule returns one schedule.
 func (a *App) Schedule(ctx context.Context, id string) (model.Schedule, error) {
@@ -82,8 +84,8 @@ func (a *App) Schedule(ctx context.Context, id string) (model.Schedule, error) {
 }
 
 // ScheduleEvents returns the history of one schedule, or of all.
-func (a *App) ScheduleEvents(ctx context.Context, id string) ([]model.ScheduleEvent, error) {
-	return a.Store.ScheduleEvents(ctx, id)
+func (a *App) ScheduleEvents(ctx context.Context, id, place string) ([]model.ScheduleEvent, error) {
+	return a.Store.ScheduleEvents(ctx, id, place)
 }
 
 // SaveSchedule creates a schedule, or enables an existing one again under the

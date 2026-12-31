@@ -133,12 +133,17 @@ func (s *Store) UpsertApplication(ctx context.Context, a model.Application) erro
 
 // Applications lists applications with their links.
 func (s *Store) Applications(ctx context.Context, q model.Query) (model.Page[model.Application], error) {
-	p, err := page[model.Application](ctx, s, "applications", "sort, id", q, filter{})
+	var f filter
+	if q.PlaceID != "" { // with a page there, or with none anywhere yet
+		f.and(`(id NOT IN (SELECT application_id FROM application_links) OR id IN (SELECT l.application_id FROM application_links l
+			JOIN endpoints e ON e.id = l.endpoint_id JOIN place_networks p ON p.network_id = e.network_id WHERE p.place_id = ?))`, q.PlaceID)
+	}
+	p, err := page[model.Application](ctx, s, "applications", "sort, id", q, f)
 	if err != nil {
 		return p, err
 	}
 	for i := range p.Items {
-		if p.Items[i].Links, err = s.links(ctx, p.Items[i].ID); err != nil {
+		if p.Items[i].Links, err = s.links(ctx, p.Items[i].ID, q.PlaceID); err != nil {
 			return p, err
 		}
 	}
@@ -151,13 +156,14 @@ func (s *Store) Application(ctx context.Context, id string) (model.Application, 
 	if err != nil {
 		return a, err
 	}
-	a.Links, err = s.links(ctx, id)
+	a.Links, err = s.links(ctx, id, "")
 	return a, err
 }
 
-func (s *Store) links(ctx context.Context, id string) ([]model.ApplicationLink, error) {
+func (s *Store) links(ctx context.Context, id, place string) ([]model.ApplicationLink, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT l.endpoint_id, l.environment, l.confirmed_at, l.device_id != coalesce(e.doc ->> '$.device_id', '')
-		FROM application_links l JOIN endpoints e ON e.id = l.endpoint_id WHERE l.application_id = ? ORDER BY l.confirmed_at, l.endpoint_id`, id)
+		FROM application_links l JOIN endpoints e ON e.id = l.endpoint_id WHERE l.application_id = ?1
+			AND (?2 = '' OR e.network_id IN (SELECT network_id FROM place_networks WHERE place_id = ?2)) ORDER BY l.confirmed_at, l.endpoint_id`, id, place)
 	if err != nil {
 		return nil, err
 	}

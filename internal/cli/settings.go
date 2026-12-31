@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -13,7 +15,7 @@ import (
 func networkCmd() *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List the networks that were scanned", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			all, err := a.Networks(ctx)
+			all, err := a.Networks(ctx, "")
 			if err != nil {
 				return err
 			}
@@ -36,6 +38,51 @@ func networkCmd() *cobra.Command {
 		})
 	})
 	return group("network", "Show and name the networks you scanned", list, name)
+}
+
+func placeCmd() *cobra.Command {
+	list := &cobra.Command{Use: "list", Short: "List the places and their networks", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
+		return withApp(c, func(ctx context.Context, a *app.App) error {
+			all, here, err := a.Places(ctx)
+			if err != nil {
+				return err
+			}
+			return emit(c, map[string]any{"schema_version": model.SchemaVersion, "places": all, "here": here}, func(w io.Writer) {
+				var rows [][]string
+				for _, p := range all {
+					var nets []string
+					for _, n := range p.Networks {
+						nets = append(nets, strings.TrimSpace(n.Name+" "+n.Identity.Prefix)+" ("+short(n.ID)+")")
+					}
+					rows = append(rows, []string{p.ID, p.Name, strings.Join(nets, ", "), map[bool]string{true: "yes"}[p.Connected], fmt.Sprint(p.Devices), fmt.Sprint(p.OpenFindings), when(p.LastRunAt)})
+				}
+				table(w, "ID|PLACE|NETWORKS|CONNECTED|DEVICES|FINDINGS TO SEE|LAST SCAN", rows)
+			})
+		})
+	}}
+	with := func(f func(a *app.App, ctx context.Context, id string, x []string) error) func(*cobra.Command, []string) (string, error) {
+		return func(c *cobra.Command, x []string) (string, error) {
+			return "Saved.", withApp(c, func(ctx context.Context, a *app.App) error {
+				id, err := a.PlaceID(ctx, x[0])
+				if err != nil {
+					return err
+				}
+				return f(a, ctx, id, x)
+			})
+		}
+	}
+	name := simple("name PLACE NAME", "Change the name of a place", 2, "", with(func(a *app.App, ctx context.Context, id string, x []string) error { return a.NamePlace(ctx, id, x[1]) }))
+	remove := simple("remove PLACE", "Remove a place that holds no scans", 1, "", with(func(a *app.App, ctx context.Context, id string, _ []string) error { return a.RemovePlace(ctx, id) }))
+	move := simple("move NETWORK PLACE", "Put a network with all its records in another place, or in a new one", 2, "", func(c *cobra.Command, x []string) (string, error) {
+		return "Moved.", withApp(c, func(ctx context.Context, a *app.App) error {
+			id, err := a.NetworkID(ctx, x[0])
+			if err != nil {
+				return err
+			}
+			return a.MoveNetwork(ctx, id, a.ChoosePlace(ctx, x[1]))
+		})
+	})
+	return group("place", "Keep the networks of each site apart", list, name, move, remove)
 }
 
 func settingsCmd() *cobra.Command {

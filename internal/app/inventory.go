@@ -242,8 +242,8 @@ func all[T any](ctx context.Context, q model.Query, get func(context.Context, mo
 
 // Suggestions names endpoints that may belong together and are not in the
 // same application already.
-func (a *App) Suggestions(ctx context.Context) ([]model.LinkSuggestion, error) {
-	ends, err := all(ctx, model.Query{}, a.Store.Endpoints)
+func (a *App) Suggestions(ctx context.Context, place string) ([]model.LinkSuggestion, error) {
+	ends, err := all(ctx, model.Query{PlaceID: place}, a.Store.Endpoints)
 	if err != nil {
 		return nil, err
 	}
@@ -283,8 +283,8 @@ type TopologyNetwork struct {
 }
 
 // Topology returns the logical structure of every scanned network.
-func (a *App) Topology(ctx context.Context) ([]TopologyNetwork, error) {
-	runs, err := a.Store.LatestRuns(ctx)
+func (a *App) Topology(ctx context.Context, place string) ([]TopologyNetwork, error) {
+	runs, err := a.latest(ctx, place)
 	if err != nil {
 		return nil, err
 	}
@@ -321,8 +321,8 @@ type Network struct {
 }
 
 // Networks lists the networks that were scanned, latest first.
-func (a *App) Networks(ctx context.Context) ([]Network, error) {
-	runs, err := a.Store.LatestRuns(ctx)
+func (a *App) Networks(ctx context.Context, place string) ([]Network, error) {
+	runs, err := a.latest(ctx, place)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +351,7 @@ func (a *App) NameNetwork(ctx context.Context, id, name string) error {
 
 // NetworkID finds a network by its name or the beginning of its ID.
 func (a *App) NetworkID(ctx context.Context, s string) (string, error) {
-	all, err := a.Networks(ctx)
+	all, err := a.Networks(ctx, "")
 	if err != nil {
 		return "", err
 	}

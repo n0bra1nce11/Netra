@@ -11,6 +11,7 @@ type Query struct {
 	Search    string
 	NetworkID string
 	RunID     string
+	PlaceID   string
 	Limit     int
 	Offset    int
 }

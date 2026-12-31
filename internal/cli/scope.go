@@ -152,7 +152,7 @@ func scopeCmd() *cobra.Command {
 	pf.add(preview)
 
 	var ack model.Acknowledgement
-	var validFor string
+	var validFor, in string
 	var ask bool
 	approve := &cobra.Command{Use: "approve", Short: "Approve a scope for scanning; sends no traffic",
 		Long: "Approve a scope for scanning. An approval holds for exactly the previewed addresses, ports and methods, on this network and route, until it ends or is revoked.\n\nNetra records your statement that you are authorised to scan the targets. It cannot check it: obtain permission from whoever runs the network first.",
@@ -179,7 +179,7 @@ func scopeCmd() *cobra.Command {
 				if !ack.Authorized {
 					return usagef("not approved: add --authorized to state that you are authorised to scan these targets")
 				}
-				ap, err := a.Approve(ctx, s, p, plan.Digest, ack)
+				ap, err := a.Approve(ctx, s, p, plan.Digest, ack, a.ChoosePlace(ctx, in))
 				if err != nil {
 					return err
 				}
@@ -192,13 +192,14 @@ func scopeCmd() *cobra.Command {
 	f := approve.Flags()
 	f.BoolVar(&ack.Authorized, "authorized", false, "state that you are authorised to scan these targets")
 	f.BoolVar(&ask, "ask", false, "ask for that statement interactively")
+	f.StringVar(&in, "place", "", "the place this network belongs to, such as Office; a new name makes a new place")
 	f.StringVar(&ack.By, "by", "", "who gave permission, for your records")
 	f.StringVar(&ack.Reference, "reference", "", "ticket or document that grants it, for your records")
 	f.StringVar(&validFor, "valid-for", "8h", "how long the approval lasts, at most 30d")
 
 	list := &cobra.Command{Use: "list", Short: "List approvals", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			all, err := a.Approvals(ctx)
+			all, err := a.Approvals(ctx, "")
 			if err != nil {
 				return err
 			}
