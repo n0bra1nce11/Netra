@@ -26,6 +26,7 @@ type Scan struct {
 	Changes      []model.Change
 	Findings     []model.Finding
 	OutOfDate    []string // findings that no longer apply
+	PlaceID      string   // where an imported run goes; a scan goes with its network
 }
 
 // SaveRun stores a run and its evidence only.
@@ -54,6 +55,11 @@ func (s *Store) SaveScan(ctx context.Context, in Scan) error {
 		if err := keepStatements(ctx, tx, &in); err != nil {
 			return err
 		}
+		if in.Run.Source == model.SourceNative {
+			if err := settle(ctx, tx, in.Run.NetworkID, in.Run.Network.Prefix, model.PlaceChoice{}, in.Run.StartedAt); err != nil {
+				return err
+			}
+		}
 		puts, size, err := in.puts()
 		if err != nil {
 			return err
@@ -66,7 +72,14 @@ func (s *Store) SaveScan(ctx context.Context, in Scan) error {
 				return err
 			}
 		}
-		return nil
+		if in.Run.Source == model.SourceNative || in.PlaceID == "" {
+			return nil
+		}
+		if _, err := choose(ctx, tx, model.PlaceChoice{ID: in.PlaceID}, in.Run.StartedAt); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO place_imports(run_id, place_id) VALUES(?, ?)", in.Run.ID, in.PlaceID)
+		return err
 	})
 }
 
@@ -245,6 +258,7 @@ func network(q model.Query) (f filter) {
 	if q.NetworkID != "" { // the beginning of the ID is enough
 		f.and("substr(network_id, 1, length(?)) = ?", q.NetworkID, q.NetworkID)
 	}
+	f.inPlace(q.PlaceID)
 	return f
 }
 
@@ -255,7 +269,12 @@ func (s *Store) Run(ctx context.Context, id string) (model.Run, error) {
 
 // Runs lists runs, newest first, without the ports of each target.
 func (s *Store) Runs(ctx context.Context, q model.Query) (model.Page[model.Run], error) {
+	place := q.PlaceID
+	q.PlaceID = ""
 	f := network(q)
+	if place != "" { // imported runs have no network
+		f.and("(network_id IN (SELECT network_id FROM place_networks WHERE place_id = ?) OR id IN (SELECT run_id FROM place_imports WHERE place_id = ?))", place, place)
+	}
 	f.doc = "json_remove(doc, '$.coverage.targets')"
 	return page[model.Run](ctx, s, "runs", "started_at DESC, id", q, f)
 }
@@ -393,5 +412,5 @@ func (s *Store) write(ctx context.Context, query string, args ...any) error {
 
 // LatestRuns returns the newest live run of every network.
 func (s *Store) LatestRuns(ctx context.Context) ([]model.Run, error) {
-	return many[model.Run](ctx, s, `SELECT doc FROM (SELECT doc, max(started_at) AS at FROM runs WHERE source = 'native' GROUP BY network_id) ORDER BY at DESC LIMIT 50`)
+	return many[model.Run](ctx, s, `SELECT doc FROM (SELECT doc, max(started_at) AS at FROM runs WHERE source = 'native' GROUP BY network_id) ORDER BY at DESC LIMIT 500`)
 }

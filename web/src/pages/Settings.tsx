@@ -19,9 +19,9 @@ export function Settings() {
   return (
     <>
       <Heading title="Settings" actions={<Button disabled={act.busy} onClick={() => void act.run(logout)}>Sign out of this page</Button>}>Netra keeps everything on this computer and sends nothing about you anywhere.</Heading>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
         <Panel title="Appearance">
-          <div className="max-w-xs px-4 py-4"><Select label="Theme" value={theme} onChange={(e) => { setTheme(e.target.value as Theme); }}><option value="system">Same as the system</option><option value="light">Light</option><option value="dark">Dark</option></Select></div>
+          <div className="max-w-xs px-4 py-4"><Select label="Theme" value={theme} onChange={(e) => { setTheme(e.target.value as Theme); }}><option value="system">Same as the system</option><option value="dark">Terminal</option><option value="night">Night watch</option><option value="light">Light</option></Select></div>
         </Panel>
         <Panel title="Installation">
           <div className="space-y-4 px-4 py-4">
@@ -35,7 +35,7 @@ export function Settings() {
           <div className="px-4 py-4">{!v ? <Loading /> : <Facts rows={[['Addresses per scan', String(v.budget.max_addresses)], ['Attempts per second', String(v.budget.attempts_per_second)], ['At the same time', String(v.budget.max_concurrent)], ['Wait for a connection', duration(v.budget.connect_timeout_ns)], ['Longest scan', duration(v.budget.run_timeout_ns)], ['Shortest interval', duration(v.min_interval_ns)]]} />}</div>
         </Panel>
         <Panel title="Self-check" note="Sends no traffic" actions={<Button onClick={doctor.reload}>Check again</Button>}>
-          {doctor.error ? <div className="p-4"><Problem text={doctor.error} /></div> : !doctor.data ? <Loading /> : <ul className="divide-y divide-line">{doctor.data.checks.map((c) => <li key={c.name} className="px-4 py-2.5 text-sm"><span className="flex justify-between gap-3"><span className="font-medium">{c.name}</span><State look={c.ok ? 'good' : 'warning'}>{c.ok ? 'Fine' : 'Look at this'}</State></span><span className="text-soft">{c.detail}</span></li>)}</ul>}
+          {doctor.error ? <div className="p-4"><Problem text={doctor.error} /></div> : !doctor.data ? <Loading /> : <ul className="divide-y divide-line">{doctor.data.checks.map((c) => <li key={c.name} className="px-4 py-2.5 text-sm"><span className="flex justify-between gap-3"><span className="font-semibold">{c.name}</span><State look={c.ok ? 'good' : 'warning'}>{c.ok ? 'Fine' : 'Look at this'}</State></span><span className="text-soft">{c.detail}</span></li>)}</ul>}
         </Panel>
       </div>
       {editing && v && <Limits saved={v.saved} onClose={() => { setEditing(false); }} onSaved={() => { setEditing(false); settings.reload(); }} />}

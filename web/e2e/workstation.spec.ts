@@ -28,7 +28,7 @@ const status = () => {
   return s.status;
 };
 const install = (...args: string[]) => execFileSync('unshare', ['--user', '--map-user=1000', '--map-group=1000', join(repo, 'scripts/install-launcher.sh'), ...args], { env, encoding: 'utf8' });
-const pages = ['overview', 'scans', 'monitoring', 'devices', 'services', 'applications', 'topology', 'history', 'exposure', 'reports', 'settings'];
+const pages = ['devices?at=10.77.0.5', 'overview', 'scans', 'runs', 'schedules', 'devices', 'services', 'applications', 'map', 'findings', 'changes', 'reports', 'settings'];
 
 function fixture(path: string): Promise<string> {
   return new Promise((ok, fail) => {
@@ -131,17 +131,20 @@ test('a page without a session shows nothing', async ({ browser }) => {
 
 test('preview, approve and find a web service on an unusual port', async () => {
   await fixture('/reset');
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await expect(page.locator('option', { hasText: 'lab0' })).toBeAttached();
   await page.getByLabel('Interface').selectOption('lab0');
   await page.getByLabel('Targets').fill('10.77.0.5, 10.77.0.6');
   await page.getByLabel('Scope name').fill('Lab');
+  await expect(page.getByRole('button', { name: 'Preview' })).toBeDisabled(); // a new network needs a place
+  await page.getByLabel('Name of the new place').fill('Test lab');
   await page.getByText('Ports, exclusions and host names').click();
   await page.getByLabel('Own ports').fill('22, 8100, 18080, 18443');
   await page.getByRole('button', { name: 'Preview' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('8 connection attempts');
   await expect(dialog).toContainText('10.77.0.0/24');
+  await expect(dialog).toContainText('Test lab, a new place');
   expect((JSON.parse(await fixture('/trace')) as { syns: number }).syns).toBe(0);
   await expect(dialog.getByRole('button', { name: 'Approve and scan' })).toBeDisabled();
   await dialog.getByLabel(/I am authorised/).check();
@@ -179,18 +182,43 @@ test('an endpoint joins an application only when the user says so', async () => 
 
 test('a second scan shows what changed', async () => {
   await fixture('/start?addr=10.77.0.6:8100');
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await page.getByRole('button', { name: 'Scan again: Lab' }).click();
-  await go(page, 'History');
+  await go(page, 'Changes');
   await expect(page.getByRole('row', { name: /New.*10\.77\.0\.6:8100/ }).first()).toBeVisible({ timeout: 60_000 });
-  await go(page, 'Topology');
+  await go(page, 'Network map');
   await page.getByRole('button', { name: /^10\.77\.0\.6 .*2 open ports/ }).press('Enter');
   await expect(page.getByRole('heading', { level: 3, name: '10.77.0.6' })).toBeVisible();
   await expect(page.getByText('does not show cables, switches or access points')).toBeVisible();
 });
 
+test('a finished scan leads to its results, and these to each other', async () => {
+  await go(page, 'New scan');
+  const done = page.getByRole('status', { name: 'Scan finished' });
+  await expect(done.getByRole('link', { name: '2 devices answered' })).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'finished.png') });
+  await done.getByRole('link', { name: /^\d+ findings?$/ }).click();
+  await expect(page.getByText('Only one scan')).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: '10.77.0.5:18080' }).first().click();
+  const device = page.getByRole('dialog', { name: '10.77.0.5' });
+  await expect(device).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'device.png') });
+  await device.getByRole('link', { name: /^\d+ services?$/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Services' })).toBeVisible();
+  await expect(page.getByText('Only 10.77.0.5')).toBeVisible();
+  await expect(page.getByRole('row', { name: /10\.77\.0\.5:18080/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /10\.77\.0\.6/ })).toHaveCount(0);
+  await page.goBack(); // the browser's own way back works too
+  await expect(page.getByRole('dialog', { name: '10.77.0.5' })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(done.getByRole('link', { name: '1 change' })).toBeVisible();
+  await done.getByRole('link', { name: '1 change' }).click();
+  await expect(page.getByRole('row', { name: /New.*10\.77\.0\.6:8100/ })).toBeVisible();
+});
+
 test('a running scan can be cancelled', async () => {
-  await go(page, 'Scans');
+  await go(page, 'New scan');
   await expect(page.locator('option', { hasText: 'lab0' })).toBeAttached();
   await page.getByLabel('Interface').selectOption('lab0');
   await page.getByLabel('Targets').fill('10.77.0.5');
@@ -204,19 +232,19 @@ test('a running scan can be cancelled', async () => {
   if (shots) await page.screenshot({ path: join(shots, 'progress.png') });
   await page.getByRole('button', { name: 'Cancel scan' }).click();
   await expect(page.getByRole('progressbar')).toBeHidden();
-  await go(page, 'History');
+  await go(page, 'Past scans');
   await expect(page.getByRole('row', { name: /Long.*Cancelled/ })).toBeVisible();
 });
 
 test('a schedule survives closing the page', async () => {
-  await go(page, 'Monitoring');
+  await go(page, 'Scheduled scans');
   await page.getByRole('button', { name: 'Add a schedule' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Every hour');
   const lab = await page.getByRole('combobox', { name: 'Approval' }).locator('option', { hasText: 'Lab,' }).getAttribute('value');
   await page.getByRole('combobox', { name: 'Approval' }).selectOption(lab);
   await page.getByRole('button', { name: 'Enable' }).click();
   await expect(page.getByRole('row', { name: /Every hour.*Enabled/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Start monitoring' }).click();
+  await page.getByRole('button', { name: 'Start schedules' }).click();
   await expect(page.getByText('Schedules are running')).toBeVisible();
   const context = page.context();
   await page.close();
@@ -225,7 +253,7 @@ test('a schedule survives closing the page', async () => {
   page = await context.newPage();
   watch(page);
   await page.goto(await launched());
-  await go(page, 'Monitoring');
+  await go(page, 'Scheduled scans');
   await expect(page.getByText('Schedules are running')).toBeVisible();
 });
 
@@ -247,7 +275,38 @@ test('an export keeps private details out unless they are included', async () =>
   }
 });
 
-for (const theme of ['light', 'dark'] as const) {
+test('the scanned network has a place, which can be chosen and renamed', async () => {
+  await page.getByRole('button', { name: 'Place: Test lab' }).click();
+  await page.getByRole('button', { name: 'All places' }).click();
+  await expect(page.getByRole('button', { name: 'Place: All places' })).toBeVisible();
+  await page.getByRole('button', { name: 'Place: All places' }).click();
+  await page.getByRole('button', { name: 'Edit places' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Places' });
+  await dialog.getByLabel('Name of Test lab').fill('Lab');
+  await dialog.getByRole('button', { name: 'Save the name Lab' }).click();
+  await expect(dialog.getByLabel('Name of Lab')).toBeVisible();
+  if (shots) await page.screenshot({ path: join(shots, 'places.png') });
+  await page.evaluate(axe.source);
+  expect(await page.evaluate(async () => (await (window as unknown as { axe: typeof axe }).axe.run(document)).violations.map((v) => v.id + v.nodes[0]?.html))).toEqual([]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /^Lab/ }).click();
+  await go(page, 'Overview');
+  await expect(page.getByText('You are connected here now')).toBeVisible();
+  expect(netra('place', 'list')).toMatch(/Lab .*10\.77\.0\.0\/24.*yes/);
+});
+
+test('the page uses the whole width of a large window', async () => {
+  await page.setViewportSize({ width: 2560, height: 1200 });
+  for (const name of pages) {
+    await page.goto(new URL('#/' + name, page.url()).href);
+    await expect(page.locator('h1')).toBeVisible();
+    const right = await page.locator('main').evaluate((m) => window.innerWidth - m.getBoundingClientRect().right);
+    expect(right, name).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+for (const theme of ['light', 'night', 'dark'] as const) {
   test(`every page is accessible and fits narrow and wide windows, ${theme}`, async () => {
     await go(page, 'Settings');
     await page.getByLabel('Theme').selectOption(theme);
@@ -267,7 +326,7 @@ for (const theme of ['light', 'dark'] as const) {
           return r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.html.slice(0, 160)} ${n.any[0]?.message ?? ''}`).join(' | ')}`);
         });
         bad.push(...found.map((f) => `${name} at ${width}: ${f}`));
-        if (shots) await page.screenshot({ path: join(shots, `${name}-${width}-${theme}.png`), fullPage: true });
+        if (shots) await page.screenshot({ path: join(shots, `${name.replace(/\W.*/, '-one')}-${width}-${theme}.png`), fullPage: true });
       }
     }
     await page.setViewportSize({ width: 1280, height: 800 });

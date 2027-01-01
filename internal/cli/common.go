@@ -143,6 +143,7 @@ func queryFlags(c *cobra.Command, networks bool) func() model.Query {
 	if networks {
 		f.StringVar(&q.NetworkID, "network", "", "show only entries of this network: its name, or the beginning of its ID")
 	}
+	f.StringVar(&q.PlaceID, "place", "", "show only entries of this place: its name, or the beginning of its ID")
 	f.IntVar(&q.Limit, "limit", model.DefaultPage, "entries per page, at most 500")
 	f.IntVar(&q.Offset, "offset", 0, "entries to skip")
 	return func() model.Query { return q }
@@ -161,6 +162,13 @@ func listCmd[T any](use, short, head string, get func(*app.App, context.Context,
 					return err
 				}
 				ask.NetworkID = id
+			}
+			if ask.PlaceID != "" {
+				id, err := a.PlaceID(ctx, ask.PlaceID)
+				if err != nil {
+					return err
+				}
+				ask.PlaceID = id
 			}
 			p, err := get(a, ctx, ask)
 			if err != nil {

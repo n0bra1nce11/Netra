@@ -19,6 +19,7 @@ confirm that before each approval; it cannot check it.
   "unknown" instead of "gone" when it did not.
 - **Monitoring** while you want it, for at most as long as your approval lasts.
 - **Reports** as HTML, CSV or JSON, without addresses and names unless you ask.
+- **A place for each site**, so that the records of an office and a home do not mix.
 - **Command line and dashboard** with the same functions.
 
 It does not exploit, guess passwords, scan public addresses or look for
@@ -30,8 +31,8 @@ Linux on amd64. Get the archive from the releases page, then:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf netra-1.0.0-linux-amd64.tar.gz
-cd netra-1.0.0-linux-amd64
+tar -xzf netra-1.1.0-linux-amd64.tar.gz
+cd netra-1.1.0-linux-amd64
 ./install-launcher.sh
 ~/.local/bin/netra open
 ```

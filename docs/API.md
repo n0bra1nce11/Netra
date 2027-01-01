@@ -22,7 +22,7 @@ There are no CORS headers.
 
 Answers are JSON with `schema_version`. Lists that can be long take `limit` (at
 most 500), `offset`, `search` and `network`, and return `items`, `total`,
-`limit` and `offset`. Errors have a `code` and a text in `error`:
+`limit` and `offset`. `/changes` and `/findings` also take `run`. Errors have a `code` and a text in `error`:
 
 | Status | `code` | Meaning |
 |---|---|---|
@@ -43,7 +43,8 @@ most 500), `offset`, `search` and `network`, and return `items`, `total`,
 
 ## Endpoints
 
-All are below `/api/v1`.
+All are below `/api/v1`. With `place=ID`, every list, `/topology` and `/summary`
+have the records of one place only, and `/import` puts the run there.
 
 | Request | What it does |
 |---|---|
@@ -52,9 +53,13 @@ All are below `/api/v1`.
 | `GET /status`, `GET /doctor` | the process, its checks |
 | `GET /settings`, `PUT /settings` | limits in use and saved; changes apply after a restart |
 | `GET /networks`, `PUT /networks/{id}` | scanned networks; your name for one |
+| `GET /places` | places with their networks and counts, and the networks this computer is on now |
+| `PUT /places/{id}`, `DELETE /places/{id}` | its name; removes one that holds no scans |
+| `PUT /networks/{id}/place` | puts a network in the place `id`, or in a new one called `name` |
+| `PUT /runs/{id}/place` | puts an imported run in the place `id` |
 | `GET /interfaces`, `GET /profiles` | what can be chosen |
 | `POST /scopes/preview` | the exact plan and its digest; sends no traffic |
-| `POST /scopes/approve` | approves the plan with that digest |
+| `POST /scopes/approve` | approves the plan with that digest; `place` with an `id` or a `name` says where a new network belongs |
 | `GET /approvals`, `POST /approvals/{id}/revoke` | approvals |
 | `POST /scans` | starts an approved scan |
 | `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | scans of this process |
@@ -66,6 +71,7 @@ All are below `/api/v1`.
 | `GET /devices`, `PUT /devices/{id}` | devices; label and review mark |
 | `GET /services`, `PUT /services/{id}` | services; review mark |
 | `GET /endpoints`, `GET /topology` | web endpoints; the logical picture |
+| `GET /summary` | open services counted by name, current findings by level, what the last scan added |
 | `GET /applications`, `POST /applications` | your directory |
 | `GET /applications/{id}`, `PUT /applications/{id}`, `DELETE /applications/{id}` | one application |
 | `PUT /applications/{id}/links/{endpoint}`, `DELETE /applications/{id}/links/{endpoint}` | its endpoints |

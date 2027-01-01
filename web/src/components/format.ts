@@ -4,6 +4,12 @@ export function when(t: string | undefined) {
   return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** A time in few characters, for where the full one stands in the title. */
+export function brief(t: string | undefined) {
+  const d = new Date(t ?? '');
+  return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
 export function duration(ns: number) {
   if (ns < 1e9) return 'less than a second';
   const s = Math.round(ns / 1e9);
@@ -24,7 +30,7 @@ export function bytes(n: number) {
 export const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 export const where = (x: { address: string; port?: number; hostname?: string }) =>
-  (x.address || 'Whole run') + (x.port ? `:${x.port}` : '') + (x.hostname ? ` (${x.hostname})` : '');
+  (x.address || 'Whole scan') + (x.port ? `:${x.port}` : '') + (x.hostname ? ` (${x.hostname})` : '');
 
 /** The address of an endpoint if it is safe to open: HTTP or HTTPS, without
  * credentials, and to exactly the host and port that were observed. */

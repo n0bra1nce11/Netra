@@ -314,7 +314,7 @@ func TestScanThroughAPI(t *testing.T) {
 		t.Errorf("%+v", x)
 	}
 	for _, p := range []string{"status", "interfaces", "profiles", "approvals", "jobs", "runs", "runs/" + j.RunID, "runs/" + j.RunID + "/observations", "devices", "services", "applications", "suggestions",
-		"topology", "findings", "changes", "schedules", "schedules/events", "settings", "doctor", "history?subject=application:" + x.ID, "compare?before=" + j.RunID + "&after=" + j.RunID} {
+		"topology", "summary", "findings", "changes", "schedules", "schedules/events", "settings", "doctor", "history?subject=application:" + x.ID, "compare?before=" + j.RunID + "&after=" + j.RunID} {
 		if c := r.do("GET", "/api/v1/"+p, nil, new(any)); c != 200 {
 			t.Errorf("%s: %d", p, c)
 		}
@@ -578,5 +578,58 @@ func TestSettingsAndNetworksThroughAPI(t *testing.T) {
 	var n struct{ Networks []app.Network }
 	if r.do("GET", "/api/v1/topology", nil, &n); n.Networks[0].Name != "Lab" {
 		t.Errorf("%+v", n)
+	}
+}
+
+func TestPlacesThroughTheAPI(t *testing.T) {
+	r := newRig(t)
+	in := map[string]any{"scope": model.Scope{Interface: "test0", Targets: []string{"10.77.0.5"}}, "profile": map[string]any{"name": "custom", "ports": []int{18080}, "methods": model.ActiveMethods}, "place": map[string]string{"name": "Office"}}
+	var plan model.Plan
+	r.do("POST", "/api/v1/scopes/preview", in, &plan)
+	in["digest"], in["acknowledgement"] = plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: 2 * time.Hour}
+	var a model.Approval
+	if c := r.do("POST", "/api/v1/scopes/approve", in, &a); c != 201 {
+		t.Fatalf("%d", c)
+	}
+	if _, err := r.app.RunScan(t.Context(), a.ID, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Places []model.Place `json:"places"`
+		Here   []model.Here  `json:"here"`
+	}
+	if c := r.do("GET", "/api/v1/places", nil, &got); c != 200 || len(got.Places) != 1 || got.Places[0].Name != "Office" || !got.Places[0].Connected || len(got.Here) != 1 {
+		t.Fatalf("%d %+v", c, got)
+	}
+	p := got.Places[0]
+	for path, in := range map[string]int{"runs": 1, "devices": 1, "approvals": 1, "networks": 1, "topology": 1} {
+		for place, want := range map[string]int{p.ID: in, "another": 0, "": in} {
+			var l struct {
+				Items, Approvals, Networks []any
+			}
+			r.do("GET", "/api/v1/"+path+"?place="+place, nil, &l)
+			if n := len(l.Items) + len(l.Approvals) + len(l.Networks); n != want {
+				t.Errorf("%s in %q: %d", path, place, n)
+			}
+		}
+	}
+	net := p.Networks[0].ID
+	for _, x := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{"PUT", "/places/" + p.ID, map[string]string{"name": "Head office"}, 204}, {"PUT", "/places/" + p.ID, map[string]string{"name": " "}, 400},
+		{"PUT", "/places/absent", map[string]string{"name": "X"}, 404}, {"DELETE", "/places/" + p.ID, nil, 400},
+		{"PUT", "/networks/" + net + "/place", map[string]string{"name": "Annex"}, 204}, {"PUT", "/networks/" + net + "/place", map[string]string{"id": "absent"}, 404},
+		{"PUT", "/networks/" + net + "/place", map[string]string{}, 400}, {"PUT", "/runs/absent/place", map[string]string{"id": "x"}, 404},
+	} {
+		if w := r.raw(x.method, "/api/v1"+x.path, x.body, r.login); w.Code != x.want {
+			t.Errorf("%s %s %v: %d %s", x.method, x.path, x.body, w.Code, w.Body)
+		}
+	}
+	r.do("GET", "/api/v1/places", nil, &got)
+	if len(got.Places) != 1 || got.Places[0].Name != "Annex" {
+		t.Errorf("%+v", got.Places)
 	}
 }

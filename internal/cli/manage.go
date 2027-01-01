@@ -67,7 +67,7 @@ const scheduleHead = "ID|NAME|EVERY|STATE|LAST RUN|RESULT|NEXT|MISSED|APPROVED U
 func scheduleCmd() *cobra.Command {
 	list := &cobra.Command{Use: "list", Short: "List schedules", Args: args(cobra.NoArgs), RunE: func(c *cobra.Command, _ []string) error {
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			all, err := a.Schedules(ctx)
+			all, err := a.Schedules(ctx, "")
 			if err != nil {
 				return err
 			}
@@ -123,7 +123,7 @@ func scheduleCmd() *cobra.Command {
 			if len(x) == 1 {
 				id = x[0]
 			}
-			ev, err := a.ScheduleEvents(ctx, id)
+			ev, err := a.ScheduleEvents(ctx, id, "")
 			if err != nil {
 				return err
 			}

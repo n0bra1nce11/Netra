@@ -167,6 +167,7 @@ type Job struct {
 	RunID      string    `json:"run_id,omitempty"`
 	ScheduleID string    `json:"schedule_id,omitempty"`
 	ApprovalID string    `json:"approval_id,omitempty"`
+	NetworkID  string    `json:"network_id,omitempty"`
 	Error      string    `json:"error,omitempty"`
 }
 

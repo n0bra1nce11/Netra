@@ -43,7 +43,7 @@ func (l *lab) approveWith(t *testing.T, name string, methods []model.Method, hos
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: time.Hour})
+	a, err := l.Approve(t.Context(), s, p, plan.Digest, model.Acknowledgement{Authorized: true, ValidFor: time.Hour}, model.PlaceChoice{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +543,7 @@ func TestSuggestionsAndTopologyAreWhole(t *testing.T) {
 	l := newLab(t)
 	l.page(t, "10.77.0.5:18080", "A")
 	l.scan(t, l.approve(t, []string{"10.77.0.5"}, 18080))
-	n, err := l.Topology(t.Context())
+	n, err := l.Topology(t.Context(), "")
 	if err != nil || len(n) != 1 || n[0].TotalServices != 1 || n[0].TotalEndpoints != 1 || n[0].Identity.Interface != "test0" {
 		t.Errorf("%+v %v", n, err)
 	}
@@ -583,5 +583,40 @@ func TestNetworkNamesEndWithTheirRuns(t *testing.T) {
 	}
 	if n, err := l.Store.NetworkNames(t.Context()); err != nil || len(n) != 0 {
 		t.Errorf("%v %v", err, n)
+	}
+}
+
+func TestFindingsOfOneRun(t *testing.T) {
+	l := newLab(t)
+	s := httptest.NewServer(http.NotFoundHandler()) // a page without encryption is a finding
+	t.Cleanup(s.Close)
+	l.net.Serve("10.77.0.5:18080", s.Listener.Addr().String())
+	run := l.scan(t, l.approve(t, []string{"10.77.0.5"}, 18080))
+	for id, want := range map[string]bool{run.ID: true, "": true, "another": false} {
+		p, err := l.Store.Findings(t.Context(), model.Query{RunID: id})
+		if err != nil || (p.Total > 0) != want {
+			t.Errorf("run %q: %v, %d findings", id, err, p.Total)
+		}
+	}
+}
+
+func TestSummaryCountsEverythingThatIsCurrent(t *testing.T) {
+	l := newLab(t)
+	s := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(s.Close)
+	for _, a := range []string{"10.77.0.5:18080", "10.77.0.6:18080", "10.77.0.6:18081"} {
+		l.net.Serve(a, s.Listener.Addr().String())
+	}
+	a := l.approve(t, []string{"10.77.0.5", "10.77.0.6"}, 18080, 18081)
+	l.scan(t, a)
+	got, err := l.Store.Summary(t.Context(), "")
+	if err != nil || len(got.Services) != 1 || got.Services[0].Name != "http" || got.Services[0].Count != 3 || got.Levels[model.LevelInfo] != 3 {
+		t.Fatalf("after the first scan: %+v, %v", got, err)
+	}
+	l.net.Close("10.77.0.6:18081") // no longer open, and its finding no longer holds
+	l.scan(t, a)
+	got, err = l.Store.Summary(t.Context(), "")
+	if err != nil || len(got.Services) != 1 || got.Services[0].Count != 2 || got.Levels[model.LevelInfo] != 2 {
+		t.Fatalf("after a service closed: %+v, %v", got, err)
 	}
 }

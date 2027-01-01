@@ -50,12 +50,19 @@ func (a *App) Preview(ctx context.Context, s model.Scope, p model.Profile) (mode
 }
 
 // Approve records the user's approval of exactly the plan they were shown:
-// digest is the previewed plan's.
-func (a *App) Approve(ctx context.Context, s model.Scope, p model.Profile, digest string, ack model.Acknowledgement) (model.Approval, error) {
+// digest is the previewed plan's. in says to which place the network belongs, if
+// it has none yet.
+func (a *App) Approve(ctx context.Context, s model.Scope, p model.Profile, digest string, ack model.Acknowledgement, in model.PlaceChoice) (model.Approval, error) {
 	for _, f := range []struct {
 		name, v string
 	}{{"name", ack.By}, {"reference", ack.Reference}, {"scope name", s.Name}} {
 		if _, err := clean(f.name, f.v, 200, true); err != nil {
+			return model.Approval{}, err
+		}
+	}
+	if in.Name != "" {
+		var err error
+		if in.Name, err = clean("name of the place", in.Name, 60, false); err != nil {
 			return model.Approval{}, err
 		}
 	}
@@ -70,11 +77,13 @@ func (a *App) Approve(ctx context.Context, s model.Scope, p model.Profile, diges
 	if err != nil {
 		return model.Approval{}, asInput(err)
 	}
-	return ap, a.Store.SaveApproval(ctx, ap)
+	return ap, placeError(a.Store.SaveApprovalIn(ctx, ap, in))
 }
 
-// Approvals lists recorded approvals.
-func (a *App) Approvals(ctx context.Context) ([]model.Approval, error) { return a.Store.Approvals(ctx) }
+// Approvals lists recorded approvals, of all places if place is empty.
+func (a *App) Approvals(ctx context.Context, place string) ([]model.Approval, error) {
+	return a.Store.Approvals(ctx, place)
+}
 
 // Approval returns one approval.
 func (a *App) Approval(ctx context.Context, id string) (model.Approval, error) {
@@ -132,7 +141,7 @@ func (a *App) scanJob(parent context.Context, ap model.Approval, scheduleID stri
 	result := make(chan outcome, 1)
 	j, err := a.jobs.Start(kind,
 		func(j *model.Job) {
-			j.ApprovalID, j.ScheduleID, j.Planned = ap.ID, scheduleID, ap.Plan.Estimate.ConnectAttempts
+			j.ApprovalID, j.ScheduleID, j.NetworkID, j.Planned = ap.ID, scheduleID, ap.Plan.NetworkID, ap.Plan.Estimate.ConnectAttempts
 		},
 		func(ctx context.Context, update func(func(*model.Job))) (err error) {
 			var run model.Run
@@ -237,7 +246,7 @@ func (a *App) scan(ctx context.Context, ap model.Approval, scheduleID string, pr
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveTime)
 	defer cancel()
-	if err := a.save(sctx, &run, obs); err != nil {
+	if err := a.save(sctx, &run, obs, ""); err != nil {
 		return model.Run{}, fmt.Errorf("the scan ran, but its result could not be stored: %w", errors.Join(err, serr))
 	}
 	return run, serr
@@ -245,12 +254,12 @@ func (a *App) scan(ctx context.Context, ap model.Approval, scheduleID string, pr
 
 // save derives inventory, changes and findings from a run and stores them
 // with it.
-func (a *App) save(ctx context.Context, r *model.Run, obs []model.Observation) error {
+func (a *App) save(ctx context.Context, r *model.Run, obs []model.Observation, place string) error {
 	a.inventory.Lock()
 	defer a.inventory.Unlock()
 	r.Observations = len(obs)
 	run := *r
-	in := storage.Scan{Observations: obs, Coverage: run.Coverage}
+	in := storage.Scan{Observations: obs, Coverage: run.Coverage, PlaceID: place}
 	if run.Source == model.SourceNative {
 		inv, err := a.Store.Inventory(ctx, run.NetworkID)
 		if err != nil {
@@ -347,12 +356,17 @@ func (a *App) diff(ctx context.Context, before, run model.Run, obs []model.Obser
 }
 
 // Import stores the results of an external scanner as a separate run.
-func (a *App) Import(ctx context.Context, r io.Reader) (model.Run, error) {
+func (a *App) Import(ctx context.Context, r io.Reader, place string) (model.Run, error) {
 	run, obs, err := adapter.Import(ctx, r, adapter.DefaultLimits())
 	if err != nil {
 		return model.Run{}, asInput(err)
 	}
-	err = a.save(ctx, &run, obs)
+	if place != "" { // before anything is stored
+		if place, err = a.PlaceID(ctx, place); err != nil {
+			return model.Run{}, err
+		}
+	}
+	err = a.save(ctx, &run, obs, place)
 	return run, err
 }
 

@@ -11,11 +11,7 @@ import (
 
 // SaveApproval stores an approval.
 func (s *Store) SaveApproval(ctx context.Context, a model.Approval) error {
-	d, err := encode(a)
-	if err != nil {
-		return err
-	}
-	return s.write(ctx, "INSERT INTO approvals(id, expires_at, revoked, doc) VALUES(?,?,?,?)", a.ID, a.ExpiresAt.UnixNano(), a.Revoked, d)
+	return s.SaveApprovalIn(ctx, a, model.PlaceChoice{})
 }
 
 // Approval returns an approval, expired and revoked ones included.
@@ -40,9 +36,10 @@ func (s *Store) Revoked(ctx context.Context, id string) (bool, error) {
 	return r, err
 }
 
-// Approvals lists approvals, latest expiry first.
-func (s *Store) Approvals(ctx context.Context) ([]model.Approval, error) {
-	return many[model.Approval](ctx, s, "SELECT doc FROM approvals ORDER BY expires_at DESC LIMIT 500")
+// Approvals lists approvals, latest expiry first; of all places if place is
+// empty.
+func (s *Store) Approvals(ctx context.Context, place string) ([]model.Approval, error) {
+	return many[model.Approval](ctx, s, "SELECT doc FROM approvals WHERE ?1 = '' OR doc ->> '$.plan.network_id' IN (SELECT network_id FROM place_networks WHERE place_id = ?1) ORDER BY expires_at DESC LIMIT 500", place)
 }
 
 // RevokeApproval marks an approval as revoked. It cannot be undone.
@@ -78,6 +75,14 @@ func (s *Store) Schedules(ctx context.Context) ([]model.Schedule, error) {
 	return many[model.Schedule](ctx, s, "SELECT doc FROM schedules ORDER BY doc ->> '$.name', id")
 }
 
+// scheduled selects the IDs of the schedules of the place ?1.
+const scheduled = "SELECT s.id FROM schedules s JOIN approvals a ON a.id = s.doc ->> '$.approval_id' JOIN place_networks p ON p.network_id = a.doc ->> '$.plan.network_id' WHERE p.place_id = ?1"
+
+// SchedulesIn lists the schedules of a place, or all.
+func (s *Store) SchedulesIn(ctx context.Context, place string) ([]model.Schedule, error) {
+	return many[model.Schedule](ctx, s, "SELECT doc FROM schedules WHERE ?1 = '' OR id IN ("+scheduled+") ORDER BY doc ->> '$.name', id", place)
+}
+
 // Schedule returns one schedule.
 func (s *Store) Schedule(ctx context.Context, id string) (model.Schedule, error) {
 	return one[model.Schedule](ctx, s, "SELECT doc FROM schedules WHERE id = ?", id)
@@ -108,9 +113,9 @@ func (s *Store) AddScheduleEvent(ctx context.Context, e model.ScheduleEvent) err
 }
 
 // ScheduleEvents returns the latest events, newest first; of all schedules if
-// id is empty.
-func (s *Store) ScheduleEvents(ctx context.Context, id string) ([]model.ScheduleEvent, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT schedule_id, at, event, detail FROM schedule_events WHERE ? = '' OR schedule_id = ? ORDER BY seq DESC LIMIT 200", id, id)
+// id is empty, and of all places if place is.
+func (s *Store) ScheduleEvents(ctx context.Context, id, place string) ([]model.ScheduleEvent, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT schedule_id, at, event, detail FROM schedule_events WHERE (?1 = '' OR schedule_id IN ("+scheduled+")) AND (?2 = '' OR schedule_id = ?2) ORDER BY seq DESC LIMIT 200", place, id)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +145,12 @@ func (s *Store) Changes(ctx context.Context, q model.Query) (model.Page[model.Ch
 // Findings lists findings: current before out of date, new before seen, and
 // then by how much they matter.
 func (s *Store) Findings(ctx context.Context, q model.Query) (model.Page[model.Finding], error) {
+	f := network(q)
+	if q.RunID != "" { // the latest run that observed it
+		f.and("doc ->> '$.run_id' = ?", q.RunID)
+	}
 	return page[model.Finding](ctx, s, "findings",
-		"stale, acknowledged, CASE doc ->> '$.level' WHEN 'attention' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, at DESC, id", q, network(q))
+		"stale, acknowledged, CASE doc ->> '$.level' WHEN 'attention' THEN 0 WHEN 'review' THEN 1 ELSE 2 END, at DESC, id", q, f)
 }
 
 // CurrentFindings returns the findings of a network that are not out of date.
@@ -158,6 +167,51 @@ func (s *Store) Finding(ctx context.Context, id string) (model.Finding, error) {
 func (s *Store) Unacknowledged(ctx context.Context) (changes, findings int, err error) {
 	err = s.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM changes WHERE acknowledged = 0), (SELECT count(*) FROM findings WHERE acknowledged = 0 AND stale = 0)").Scan(&changes, &findings)
 	return changes, findings, err
+}
+
+// Summary counts what is current, in a place or in all.
+func (s *Store) Summary(ctx context.Context, place string) (model.Summary, error) {
+	out := model.Summary{SchemaVersion: model.SchemaVersion, Services: []model.NameCount{}, Levels: map[model.FindingLevel]int{}}
+	const here = " AND (?1 = '' OR network_id IN (SELECT network_id FROM place_networks WHERE place_id = ?1))"
+	each := func(query string, f func(name string, n int)) error {
+		rows, err := s.db.QueryContext(ctx, query, place)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name string
+			var n int
+			if err := rows.Scan(&name, &n); err != nil {
+				return err
+			}
+			f(name, n)
+		}
+		return rows.Err()
+	}
+	if err := each("SELECT coalesce(doc ->> '$.hint.name', '') AS name, count(*) AS n FROM services WHERE doc ->> '$.state' = 'open'"+here+" GROUP BY name ORDER BY n DESC, name",
+		func(name string, n int) { out.Services = append(out.Services, model.NameCount{Name: name, Count: n}) }); err != nil {
+		return out, err
+	}
+	if err := each("SELECT doc ->> '$.level', count(*) FROM findings WHERE stale = 0"+here+" GROUP BY 1",
+		func(name string, n int) { out.Levels[model.FindingLevel(name)] = n }); err != nil {
+		return out, err
+	}
+	for table, n := range map[string]*int{"devices": &out.New.Devices, "services": &out.New.Services, "endpoints": &out.New.Endpoints} {
+		if err := each(`SELECT '', count(*) FROM `+table+` JOIN (SELECT network_id, max(started_at) / 1e9 AS at FROM runs WHERE source = 'native' GROUP BY network_id HAVING count(*) > 1)
+			USING (network_id) WHERE unixepoch(doc ->> '$.first_seen', 'subsec') >= at - 0.001`+here, func(_ string, k int) { *n = k }); err != nil {
+			return out, err
+		}
+	}
+	return out, each("SELECT 'attention', count(*) FROM findings WHERE stale = 0 AND acknowledged = 0 AND doc ->> '$.level' = 'attention'"+here+
+		" UNION ALL SELECT 'unnamed', count(*) FROM devices WHERE coalesce(doc ->> '$.label', '') = '' AND NOT coalesce(doc ->> '$.superseded', 0)"+here,
+		func(name string, n int) {
+			if name == "unnamed" {
+				out.Unnamed = n
+			} else {
+				out.Attention = n
+			}
+		})
 }
 
 // Acknowledge marks a change or a finding as seen.

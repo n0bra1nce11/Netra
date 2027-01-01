@@ -72,6 +72,30 @@ type Finding struct {
 	Stale bool `json:"stale,omitempty"`
 }
 
+// Summary counts what is current, in one place or in all: open services by name, the
+// most common first, and findings that still hold by level.
+type Summary struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Services      []NameCount          `json:"services"`
+	Levels        map[FindingLevel]int `json:"levels"`
+	// New is what the latest scan of each network found for the first time.
+	// Networks scanned once do not count.
+	New struct {
+		Devices   int `json:"devices"`
+		Services  int `json:"services"`
+		Endpoints int `json:"endpoints"`
+	} `json:"new"`
+	Attention int `json:"attention"` // findings of the highest level not seen yet
+	Unnamed   int `json:"unnamed"`   // devices without a label
+}
+
+// NameCount is a name and how often it occurs. The name is empty for services
+// that were not identified.
+type NameCount struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
 // Report is an export of selected runs.
 type Report struct {
 	SchemaVersion int            `json:"schema_version"`

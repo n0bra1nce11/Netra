@@ -2,6 +2,7 @@ import type { Network } from './types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { ApiError, get } from './client';
 import { Live } from '../app/live';
+import { placeOf, usePlaces } from '../app/placeContext';
 
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -15,15 +16,20 @@ export function useNow() {
   return now;
 }
 
-/** What to call a network: the user's name for it, else its addresses. The
- * list says whether there is more than one to tell apart. */
+/** What to call a network: the user's name for it, else its addresses. Among
+ * all places it is the name of the place. The list says whether there is more
+ * than one to tell apart, and what the column is called. */
 export function useNetworks() {
   const { data } = useApi<{ networks: Network[] }>('/networks');
+  const { places, place } = usePlaces();
   const all = new Map(data?.networks.map((n) => [n.id, n]));
   return {
-    several: all.size > 1,
+    several: all.size > 1 || (!place && places.length > 1),
+    head: place ? 'Network' : 'Place',
     nameOf: (id: string) => {
       const n = all.get(id);
+      const p = place ? undefined : placeOf(places, id);
+      if (p) return p.networks.length > 1 && n ? `${p.name}, ${n.name || n.identity.prefix}` : p.name;
       return n ? n.name || `${n.identity.prefix} on ${n.identity.interface}` : id.slice(0, 8);
     },
   };
@@ -43,8 +49,11 @@ export interface Loaded<T> {
 }
 
 /** Loads a document, again whenever a job ends or reload is called. While a
- * new page or search of the same list loads, the old one stays. */
-export function useApi<T>(path: string): Loaded<T> {
+ * new page or search of the same list loads, the old one stays. The place that
+ * is shown is part of every request, so that no page can forget it. */
+export function useApi<T>(asked: string): Loaded<T> {
+  const { place } = usePlaces();
+  const path = place ? `${asked}${asked.includes('?') ? '&' : '?'}place=${encodeURIComponent(place.id)}` : asked;
   const { epoch } = useContext(Live);
   const [nonce, setNonce] = useState(0);
   const [got, setGot] = useState<Got<T>>();

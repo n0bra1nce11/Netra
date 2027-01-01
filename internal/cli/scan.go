@@ -261,6 +261,7 @@ func historyCmds() []*cobra.Command {
 		}
 		return done(c, "The network has no baseline any more.")
 	}
+	var in string
 	imp := &cobra.Command{Use: "import FILE", Short: "Import Nmap XML as a separate run; sends no traffic", Args: args(cobra.ExactArgs(1)), RunE: func(c *cobra.Command, x []string) error {
 		f, err := os.Open(x[0])
 		if err != nil {
@@ -268,7 +269,7 @@ func historyCmds() []*cobra.Command {
 		}
 		defer f.Close()
 		return withApp(c, func(ctx context.Context, a *app.App) error {
-			r, err := a.Import(ctx, f)
+			r, err := a.Import(ctx, f, in)
 			if err != nil {
 				return err
 			}
@@ -280,5 +281,6 @@ func historyCmds() []*cobra.Command {
 			})
 		})
 	}}
+	imp.Flags().StringVar(&in, "place", "", "the place it belongs to")
 	return []*cobra.Command{compare, listCmd("changes", "List detected changes, newest first", changeHead, (*app.App).Changes, changeRow), findings, ack, baseline, imp}
 }

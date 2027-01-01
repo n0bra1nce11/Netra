@@ -28,6 +28,12 @@
 - A preview and the start of a scan are refused until the gateway's hardware
   address is known. Any ordinary use of the network makes it known. A schedule
   leaves out that turn and counts it as missed.
+- Places keep records apart on the screen. They are no protection: whoever can
+  open Netra can see all of them.
+- A new router makes a known site look like a new network. Put it in the same
+  place when Netra asks.
+- Imported results name no network. They are shown in a place only if you choose
+  one for them.
 - Virtual interfaces of VirtualBox and VMware are recognised by name.
 - Without root, kernels before 5.7 cannot bind a connection to an interface;
   Netra then refuses to scan.

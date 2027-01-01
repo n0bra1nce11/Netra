@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
 import type { ChangeKind, Confidence, HostState, JobState, Level, PortState, Service } from '../api/types';
 
 type Look = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'open';
 
 /** Every state has a shape and a word; the colour only repeats them. */
-export function State({ look, children, title }: { look: Look; children: string; title?: string | undefined }) {
+export function State({ look, children, title, prose = false }: { look: Look; children: ReactNode; title?: string | undefined; prose?: boolean }) {
   const shape = {
     good: <circle cx="6" cy="6" r="4.5" className="fill-good" />,
     warning: <path d="M6 1 11.5 10.8H.5Z" className="fill-warning" />,
@@ -13,7 +14,7 @@ export function State({ look, children, title }: { look: Look; children: string;
     open: <circle cx="6" cy="6" r="4" className="fill-transparent stroke-neutral" strokeWidth="1.8" />,
   }[look];
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={title}>
+    <span className={`inline-flex items-center gap-1.5 ${prose ? '' : 'whitespace-nowrap'}`} title={title}>
       <svg aria-hidden="true" viewBox="0 0 12 12" className="size-3 shrink-0">{shape}</svg>
       <span>{children}</span>
     </span>
@@ -74,7 +75,7 @@ export function ServiceName({ hint }: { hint: Service['hint'] }) {
   const name = [hint.name, hint.product, hint.version].filter(Boolean).join(' ') || 'Not identified';
   return (
     <span>
-      <span className="font-medium">{name}</span>
+      <span className="font-semibold">{name}</span>
       <span className="block text-xs text-soft">{hint.confidence === 'inferred' ? 'Inferred from the port number' : confidence(hint.confidence)}</span>
     </span>
   );

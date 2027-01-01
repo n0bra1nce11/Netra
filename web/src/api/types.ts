@@ -114,6 +114,7 @@ export interface Job {
   run_id?: string;
   schedule_id?: string;
   approval_id?: string;
+  network_id?: string;
   error?: string;
 }
 
@@ -273,6 +274,7 @@ export interface Change {
   id: string;
   kind: ChangeKind;
   subject: string;
+  network_id: string;
   address: string;
   port?: number;
   hostname?: string;
@@ -290,6 +292,7 @@ export interface Finding {
   rule: string;
   level: Level;
   title: string;
+  network_id: string;
   address: string;
   port?: number;
   hostname?: string;
@@ -333,6 +336,45 @@ export interface Network {
   identity: NetworkIdentity;
   last_run_at: string;
 }
+
+export interface Summary {
+  services: { name: string; count: number }[];
+  levels: Partial<Record<Level, number>>;
+  /** What the latest scan of each network found for the first time. */
+  new: { devices: number; services: number; endpoints: number };
+  attention: number;
+  unnamed: number;
+}
+
+export interface PlaceNetwork {
+  id: string;
+  name?: string;
+  identity: NetworkIdentity;
+  last_run_at?: string;
+}
+
+/** A site with its networks, kept apart from other sites. */
+export interface Place {
+  id: string;
+  name: string;
+  networks: PlaceNetwork[];
+  imports?: string[];
+  devices: number;
+  open_changes: number;
+  open_findings: number;
+  schedules_paused: number;
+  last_run_at?: string;
+  connected: boolean;
+}
+
+/** A network this computer is on. Without an ID it cannot be told yet. */
+export interface Here {
+  network_id?: string;
+  place_id?: string;
+  identity: NetworkIdentity;
+}
+
+export type PlaceChoice = { id: string } | { name: string };
 
 export interface TopologyNetwork {
   id: string;

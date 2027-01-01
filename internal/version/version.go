@@ -8,7 +8,7 @@ import (
 )
 
 // Version is the product version.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // Info is the stable JSON description of a build.
 type Info struct {
